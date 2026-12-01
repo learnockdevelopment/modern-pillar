@@ -2,7 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import { SITE_CONTENT, type Locale } from "@/content/siteContent";
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -161,6 +161,33 @@ async function initSchemaAndSeed(): Promise<void> {
       created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
       INDEX idx_media_sha256 (sha256),
       INDEX idx_media_folder (folder, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  await dbExecute(`
+    CREATE TABLE IF NOT EXISTS site_visits (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
+      visitor_hash CHAR(64) NOT NULL,
+      session_id VARCHAR(64) NOT NULL DEFAULT '',
+      path VARCHAR(255) NOT NULL DEFAULT '/',
+      locale VARCHAR(8) NOT NULL DEFAULT 'en',
+      referrer_host VARCHAR(160) NOT NULL DEFAULT 'Direct',
+      utm_source VARCHAR(100) NOT NULL DEFAULT '',
+      utm_medium VARCHAR(100) NOT NULL DEFAULT '',
+      utm_campaign VARCHAR(120) NOT NULL DEFAULT '',
+      device_type ENUM('desktop', 'mobile', 'tablet', 'bot') NOT NULL DEFAULT 'desktop',
+      browser VARCHAR(64) NOT NULL DEFAULT 'Other',
+      os VARCHAR(64) NOT NULL DEFAULT 'Other',
+      country VARCHAR(64) NOT NULL DEFAULT 'Unknown',
+      city VARCHAR(100) NOT NULL DEFAULT '',
+      screen_size VARCHAR(32) NOT NULL DEFAULT '',
+      duration_sec INT UNSIGNED NOT NULL DEFAULT 0,
+      max_scroll_pct TINYINT UNSIGNED NOT NULL DEFAULT 0,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      INDEX idx_visits_created (created_at),
+      INDEX idx_visits_visitor (visitor_hash, created_at),
+      INDEX idx_visits_path (path, created_at),
+      INDEX idx_visits_locale (locale, created_at)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 

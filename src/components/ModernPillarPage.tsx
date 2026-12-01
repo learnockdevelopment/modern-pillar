@@ -5,6 +5,7 @@ import Lenis from "lenis";
 import { createHero, type HeroController } from "@/lib/heroScene";
 import type { SiteContent } from "@/content/siteContent";
 import type { SiteSettingsRecord } from "@/lib/cms";
+import { VisitTracker } from "./VisitTracker";
 
 interface Props {
   content: SiteContent;
@@ -519,6 +520,7 @@ export function ModernPillarPage({ content, settings }: Props) {
 
   return (
     <div ref={rootRef}>
+      <VisitTracker locale={content.locale} />
       {/* LOADER */}
       <div className="loader" id="loader" aria-hidden="true">
         <img className="loader__logo" src={settings.logoUrl} alt={settings.brandName} />

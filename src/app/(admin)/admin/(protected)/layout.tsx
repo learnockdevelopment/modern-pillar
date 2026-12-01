@@ -8,6 +8,7 @@ import {
   getAllProjects,
   getSiteSettings,
 } from "@/lib/cms";
+import { getTotalVisitsCount } from "@/lib/analytics";
 import { AdminShell } from "@/components/admin/AdminShell";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +23,13 @@ export default async function ProtectedAdminLayout({
     redirect("/admin/login");
   }
 
-  const [settings, projects, spots, enquiries, media] = await Promise.all([
+  const [settings, projects, spots, enquiries, media, visitCount] = await Promise.all([
     getSiteSettings(),
     getAllProjects(false),
     getAllMaterialSpots(),
     getAllEnquiries(),
     getAllMediaAssets(),
+    getTotalVisitsCount(),
   ]);
 
   const newEnquiryCount = enquiries.filter((e) => e.status === "new").length;
@@ -41,6 +43,7 @@ export default async function ProtectedAdminLayout({
       projectCount={projects.length}
       spotCount={spots.length}
       mediaCount={media.length}
+      visitCount={visitCount}
     >
       {children}
     </AdminShell>

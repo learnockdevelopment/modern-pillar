@@ -3,17 +3,17 @@ import {
   getAllEnquiries,
   getAllMaterialSpots,
   getAllProjects,
-  getSiteSettings,
 } from "@/lib/cms";
+import { getAnalyticsSummary } from "@/lib/analytics";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminOverviewPage() {
-  const [settings, projects, spots, enquiries] = await Promise.all([
-    getSiteSettings(),
+  const [projects, spots, enquiries, analytics] = await Promise.all([
     getAllProjects(false),
     getAllMaterialSpots(),
     getAllEnquiries(),
+    getAnalyticsSummary("30d"),
   ]);
 
   const publishedProjects = projects.filter((p) => p.isPublished).length;
@@ -25,16 +25,30 @@ export default async function AdminOverviewPage() {
       <div className="adm-top">
         <h2>Dashboard Overview</h2>
         <div className="adm-row">
-          <Link href="/admin/projects" className="adm-btn adm-btn--gold">
-            Manage Projects
+          <Link href="/admin/analytics" className="adm-btn adm-btn--gold">
+            View Visit Analytics
           </Link>
-          <Link href="/admin/sections" className="adm-btn adm-btn--ghost">
-            Edit EN / AR Copy
+          <Link href="/admin/projects" className="adm-btn adm-btn--ghost">
+            Manage Projects
           </Link>
         </div>
       </div>
 
       <div className="adm-kpis">
+        <Link href="/admin/analytics" className="adm-kpi">
+          <span>Visits (30 Days)</span>
+          <strong>{analytics.totalVisits}</strong>
+          <small>
+            {analytics.uniqueVisitors} unique · {analytics.todayVisits} today
+          </small>
+        </Link>
+        <Link href="/admin/enquiries" className="adm-kpi">
+          <span>New Enquiries</span>
+          <strong>{newEnquiries}</strong>
+          <small>
+            {enquiries.length} total · {analytics.conversionRatePct}% conv.
+          </small>
+        </Link>
         <Link href="/admin/projects" className="adm-kpi">
           <span>Published Projects</span>
           <strong>{publishedProjects}</strong>
@@ -43,17 +57,7 @@ export default async function AdminOverviewPage() {
         <Link href="/admin/materials" className="adm-kpi">
           <span>Material Hotspots</span>
           <strong>{spots.length}</strong>
-          <small>Interactive board samples</small>
-        </Link>
-        <Link href="/admin/enquiries" className="adm-kpi">
-          <span>New Enquiries</span>
-          <strong>{newEnquiries}</strong>
-          <small>{enquiries.length} total submissions</small>
-        </Link>
-        <Link href="/admin/settings" className="adm-kpi">
-          <span>Active Brand</span>
-          <strong style={{ fontSize: 22 }}>{settings.brandName}</strong>
-          <small>MySQL + Cloudflare R2</small>
+          <small>Avg scroll {analytics.avgScrollPct}%</small>
         </Link>
       </div>
 
@@ -62,6 +66,10 @@ export default async function AdminOverviewPage() {
           <h3 style={{ margin: 0 }}>Quick Pages</h3>
         </div>
         <div className="adm-grid3">
+          <Link href="/admin/analytics" className="adm-qlink">
+            <strong>Visit Analytics</strong>
+            <span>Daily traffic trends, EN vs AR split, devices, countries, referrers & engagement.</span>
+          </Link>
           <Link href="/admin/settings" className="adm-qlink">
             <strong>Branding, Theme & Contact</strong>
             <span>Upload logo & studio images to R2, customize colors and contact links.</span>

@@ -13,6 +13,7 @@ interface AdminShellProps {
   projectCount: number;
   spotCount: number;
   mediaCount: number;
+  visitCount: number;
   children: ReactNode;
 }
 
@@ -24,6 +25,7 @@ export function AdminShell({
   projectCount,
   spotCount,
   mediaCount,
+  visitCount,
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
@@ -31,6 +33,7 @@ export function AdminShell({
 
   const navItems = [
     { href: "/admin", label: "Overview", exact: true },
+    { href: "/admin/analytics", label: "Visit Analytics", count: visitCount },
     { href: "/admin/settings", label: "Branding, Theme & Contact" },
     { href: "/admin/sections", label: "Content Sections (EN / AR)" },
     { href: "/admin/projects", label: "Projects", count: projectCount },
