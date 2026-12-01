@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
-import { cairo, fraunces, ibmPlexMono, interTight } from "../fonts";
 import "./admin/admin.css";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +14,15 @@ export const metadata: Metadata = {
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
   return (
-    <html
-      lang="en"
-      dir="ltr"
-      className={`${fraunces.variable} ${interTight.variable} ${ibmPlexMono.variable} ${cairo.variable}`}
-    >
+    <html lang="en" dir="ltr">
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,300..500&family=IBM+Plex+Mono:wght@400;500&family=Inter+Tight:wght@400;500;600&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body className="adm-body">{children}</body>
     </html>
   );

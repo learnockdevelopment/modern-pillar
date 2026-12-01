@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import type { CSSProperties, ReactNode } from "react";
-import { cairo, fraunces } from "../fonts";
 import "../globals.css";
 import { getDynamicSiteData } from "@/lib/cms";
 
@@ -48,12 +47,15 @@ export default async function ArabicLayout({ children }: { children: ReactNode }
   } as CSSProperties;
 
   return (
-    <html
-      lang="ar"
-      dir="rtl"
-      style={themeVars}
-      className={`${cairo.variable} ${fraunces.variable}`}
-    >
+    <html lang="ar" dir="rtl" style={themeVars}>
+      <head>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
+        <link
+          href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,300..500&display=swap"
+          rel="stylesheet"
+        />
+      </head>
       <body>{children}</body>
     </html>
   );
