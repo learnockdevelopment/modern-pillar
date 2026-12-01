@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/auth";
-import { uploadImageToR2 } from "@/lib/r2";
+import { createMediaAsset, findMediaBySha256 } from "@/lib/cms";
+import {
+  ALLOWED_MEDIA_FOLDERS,
+  putValidatedImageToR2,
+  validateAndHashImage,
+} from "@/lib/r2";
 import { verifySameOrigin } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -17,14 +22,51 @@ export async function POST(req: NextRequest) {
   try {
     const formData = await req.formData();
     const file = formData.get("file");
-    const folder = String(formData.get("folder") || "projects");
+    const rawFolder = String(formData.get("folder") || "general");
+    const folder = ALLOWED_MEDIA_FOLDERS.has(rawFolder) ? rawFolder : "general";
+    const altText = String(formData.get("altText") || "").trim();
 
     if (!(file instanceof File)) {
       return NextResponse.json({ error: "Image file is required" }, { status: 400 });
     }
 
-    const uploaded = await uploadImageToR2(file, folder);
-    return NextResponse.json({ ok: true, ...uploaded });
+    const validated = await validateAndHashImage(file);
+
+    // Deduplicate: if exact same file bytes were already uploaded, reuse existing asset!
+    const existing = await findMediaBySha256(validated.sha256);
+    if (existing) {
+      return NextResponse.json({
+        ok: true,
+        reused: true,
+        url: existing.url,
+        asset: existing,
+      });
+    }
+
+    const uploaded = await putValidatedImageToR2({
+      buffer: validated.buffer,
+      ext: validated.ext,
+      mime: validated.mime,
+      folder,
+    });
+
+    const asset = await createMediaAsset({
+      url: uploaded.url,
+      r2Key: uploaded.key,
+      sha256: validated.sha256,
+      originalName: validated.originalName,
+      folder,
+      mimeType: validated.mime,
+      sizeBytes: validated.size,
+      altText,
+    });
+
+    return NextResponse.json({
+      ok: true,
+      reused: false,
+      url: asset.url,
+      asset,
+    });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Upload failed";
     return NextResponse.json({ error: message }, { status: 400 });

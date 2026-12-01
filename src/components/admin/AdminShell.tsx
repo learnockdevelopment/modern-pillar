@@ -12,6 +12,7 @@ interface AdminShellProps {
   newEnquiryCount: number;
   projectCount: number;
   spotCount: number;
+  mediaCount: number;
   children: ReactNode;
 }
 
@@ -22,6 +23,7 @@ export function AdminShell({
   newEnquiryCount,
   projectCount,
   spotCount,
+  mediaCount,
   children,
 }: AdminShellProps) {
   const pathname = usePathname();
@@ -33,6 +35,7 @@ export function AdminShell({
     { href: "/admin/sections", label: "Content Sections (EN / AR)" },
     { href: "/admin/projects", label: "Projects", count: projectCount },
     { href: "/admin/materials", label: "Materials Board", count: spotCount },
+    { href: "/admin/media", label: "Media Library", count: mediaCount },
     { href: "/admin/enquiries", label: "Enquiries", badge: newEnquiryCount },
     { href: "/admin/security", label: "Security & Account" },
   ];

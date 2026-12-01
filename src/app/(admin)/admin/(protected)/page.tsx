@@ -78,6 +78,10 @@ export default async function AdminOverviewPage() {
             <strong>Materials Board</strong>
             <span>Place and edit interactive material pins in English and Arabic.</span>
           </Link>
+          <Link href="/admin/media" className="adm-qlink">
+            <strong>Media Library</strong>
+            <span>Browse, reuse, and manage all Cloudflare R2 images without re-uploading.</span>
+          </Link>
           <Link href="/admin/enquiries" className="adm-qlink">
             <strong>Client Enquiries</strong>
             <span>Review contact form leads, mark as contacted, or archive.</span>

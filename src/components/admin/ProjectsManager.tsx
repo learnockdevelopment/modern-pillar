@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ProjectRecord } from "@/lib/cms";
 import type { RoomNote } from "@/content/siteContent";
-import { uploadImageViaApi, useAdminToast } from "./adminClient";
+import { useAdminToast } from "./adminClient";
+import { MediaPickerField } from "./MediaPickerField";
 
 type DraftProject = Omit<ProjectRecord, "id"> & { id?: number };
 
@@ -39,22 +40,6 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
 
   function startEdit(p: DraftProject) {
     setDraft(structuredClone(p));
-  }
-
-  async function handleUpload(file: File, field: "beforeImageUrl" | "afterImageUrl") {
-    if (!draft) return;
-    setBusy(true);
-    try {
-      const { url, error } = await uploadImageViaApi(file, "projects");
-      if (error || !url) {
-        notify(error || "Upload failed", true);
-        return;
-      }
-      setDraft((prev) => (prev ? { ...prev, [field]: url } : prev));
-      notify("Photo uploaded to Cloudflare R2");
-    } finally {
-      setBusy(false);
-    }
   }
 
   function updateNote(
@@ -191,28 +176,18 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
           <div className="adm-grid">
             {(
               [
-                ["beforeImageUrl", "Before Photo (R2 Upload or URL)"],
-                ["afterImageUrl", "After Photo (R2 Upload or URL)"],
+                ["beforeImageUrl", "Before Photo"],
+                ["afterImageUrl", "After Photo"],
               ] as const
             ).map(([field, label]) => (
-              <div className="adm-field" key={field}>
-                <label>{label}</label>
-                <div className="adm-imgrow">
-                  <img className="adm-thumb" src={draft[field]} alt="" />
-                  <input
-                    value={draft[field]}
-                    onChange={(e) => setDraft({ ...draft, [field]: e.target.value })}
-                  />
-                </div>
-                <input
-                  type="file"
-                  accept="image/png,image/jpeg,image/webp"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    if (file) handleUpload(file, field);
-                  }}
-                />
-              </div>
+              <MediaPickerField
+                key={field}
+                label={label}
+                value={draft[field]}
+                folder="projects"
+                onChange={(url) => setDraft((prev) => (prev ? { ...prev, [field]: url } : prev))}
+                onNotify={notify}
+              />
             ))}
           </div>
 

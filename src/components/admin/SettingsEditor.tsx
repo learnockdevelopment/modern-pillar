@@ -3,32 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { SiteSettingsRecord } from "@/lib/cms";
-import { uploadImageViaApi, useAdminToast } from "./adminClient";
+import { useAdminToast } from "./adminClient";
+import { MediaPickerField } from "./MediaPickerField";
 
 export function SettingsEditor({ initialSettings }: { initialSettings: SiteSettingsRecord }) {
   const router = useRouter();
   const [settings, setSettings] = useState<SiteSettingsRecord>(initialSettings);
   const [busy, setBusy] = useState(false);
   const { toast, notify } = useAdminToast();
-
-  async function handleUpload(
-    file: File,
-    field: "logoUrl" | "logoMarkUrl" | "studioImageUrl" | "materialsImageUrl",
-    folder: "branding" | "studio" | "materials"
-  ) {
-    setBusy(true);
-    try {
-      const { url, error } = await uploadImageViaApi(file, folder);
-      if (error || !url) {
-        notify(error || "Upload failed", true);
-        return;
-      }
-      setSettings((prev) => ({ ...prev, [field]: url }));
-      notify("Uploaded to Cloudflare R2 — click Save Settings to publish");
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function handleSave() {
     setBusy(true);
@@ -78,24 +60,14 @@ export function SettingsEditor({ initialSettings }: { initialSettings: SiteSetti
               ["materialsImageUrl", "Materials Board Flat-Lay Image", "materials"],
             ] as const
           ).map(([field, label, folder]) => (
-            <div className="adm-field" key={field}>
-              <label>{label}</label>
-              <div className="adm-imgrow">
-                <img className="adm-thumb" src={settings[field]} alt="" />
-                <input
-                  value={settings[field]}
-                  onChange={(e) => setSettings({ ...settings, [field]: e.target.value })}
-                />
-              </div>
-              <input
-                type="file"
-                accept="image/png,image/jpeg,image/webp"
-                onChange={(e) => {
-                  const file = e.target.files?.[0];
-                  if (file) handleUpload(file, field, folder);
-                }}
-              />
-            </div>
+            <MediaPickerField
+              key={field}
+              label={label}
+              value={settings[field]}
+              folder={folder}
+              onChange={(url) => setSettings((prev) => ({ ...prev, [field]: url }))}
+              onNotify={notify}
+            />
           ))}
         </div>
       </div>

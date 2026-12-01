@@ -4,6 +4,7 @@ import { getCurrentAdmin } from "@/lib/auth";
 import {
   getAllEnquiries,
   getAllMaterialSpots,
+  getAllMediaAssets,
   getAllProjects,
   getSiteSettings,
 } from "@/lib/cms";
@@ -21,11 +22,12 @@ export default async function ProtectedAdminLayout({
     redirect("/admin/login");
   }
 
-  const [settings, projects, spots, enquiries] = await Promise.all([
+  const [settings, projects, spots, enquiries, media] = await Promise.all([
     getSiteSettings(),
     getAllProjects(false),
     getAllMaterialSpots(),
     getAllEnquiries(),
+    getAllMediaAssets(),
   ]);
 
   const newEnquiryCount = enquiries.filter((e) => e.status === "new").length;
@@ -38,6 +40,7 @@ export default async function ProtectedAdminLayout({
       newEnquiryCount={newEnquiryCount}
       projectCount={projects.length}
       spotCount={spots.length}
+      mediaCount={media.length}
     >
       {children}
     </AdminShell>
