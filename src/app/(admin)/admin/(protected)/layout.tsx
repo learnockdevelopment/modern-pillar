@@ -1,14 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { getCurrentAdmin } from "@/lib/auth";
-import {
-  getAllEnquiries,
-  getAllMaterialSpots,
-  getAllMediaAssets,
-  getAllProjects,
-  getSiteSettings,
-} from "@/lib/cms";
-import { getTotalVisitsCount } from "@/lib/analytics";
+import { getAdminSidebarCounts, getSiteSettings } from "@/lib/cms";
 import { AdminShell } from "@/components/admin/AdminShell";
 
 export const dynamic = "force-dynamic";
@@ -23,27 +16,21 @@ export default async function ProtectedAdminLayout({
     redirect("/admin/login");
   }
 
-  const [settings, projects, spots, enquiries, media, visitCount] = await Promise.all([
+  const [settings, counts] = await Promise.all([
     getSiteSettings(),
-    getAllProjects(false),
-    getAllMaterialSpots(),
-    getAllEnquiries(),
-    getAllMediaAssets(),
-    getTotalVisitsCount(),
+    getAdminSidebarCounts(),
   ]);
-
-  const newEnquiryCount = enquiries.filter((e) => e.status === "new").length;
 
   return (
     <AdminShell
       user={user}
       logoMarkUrl={settings.logoMarkUrl}
       brandName={settings.brandName}
-      newEnquiryCount={newEnquiryCount}
-      projectCount={projects.length}
-      spotCount={spots.length}
-      mediaCount={media.length}
-      visitCount={visitCount}
+      newEnquiryCount={counts.newEnquiries}
+      projectCount={counts.projects}
+      spotCount={counts.spots}
+      mediaCount={counts.media}
+      visitCount={counts.visits}
     >
       {children}
     </AdminShell>

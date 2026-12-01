@@ -1,43 +1,38 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { MediaAssetRecord } from "@/lib/cms";
+import { useEffect, useState, type FormEvent } from "react";
+import type { MediaAssetRecord, PaginatedResult } from "@/lib/cms";
 import { formatBytes, uploadImageViaApi, useAdminToast } from "./adminClient";
+import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
 const FOLDERS = ["all", "branding", "projects", "studio", "materials", "general"] as const;
 type UploadFolder = "branding" | "projects" | "studio" | "materials" | "general";
 
-export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAssetRecord[] }) {
+export function MediaLibraryManager({
+  paginated,
+  folderCounts,
+  allCount,
+  initialFolder,
+  initialQuery,
+}: {
+  paginated: PaginatedResult<MediaAssetRecord>;
+  folderCounts: Record<string, number>;
+  allCount: number;
+  initialFolder: string;
+  initialQuery: string;
+}) {
   const router = useRouter();
-  const [assets, setAssets] = useState<MediaAssetRecord[]>(initialAssets);
-  const [filterFolder, setFilterFolder] = useState<string>("all");
+  const { updateParams } = useServerTableNav();
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const [uploadFolder, setUploadFolder] = useState<UploadFolder>("projects");
-  const [query, setQuery] = useState("");
   const [busy, setBusy] = useState(false);
   const [editing, setEditing] = useState<MediaAssetRecord | null>(null);
   const { toast, notify } = useAdminToast();
 
-  const visible = assets.filter((a) => {
-    if (filterFolder !== "all" && a.folder !== filterFolder) return false;
-    if (query.trim()) {
-      const needle = query.trim().toLowerCase();
-      return (
-        a.originalName.toLowerCase().includes(needle) ||
-        a.altText.toLowerCase().includes(needle) ||
-        a.url.toLowerCase().includes(needle)
-      );
-    }
-    return true;
-  });
-
-  async function refreshList() {
-    const res = await fetch("/api/admin/media", { cache: "no-store" });
-    if (res.ok) {
-      const json = (await res.json()) as { assets?: MediaAssetRecord[] };
-      if (json.assets) setAssets(json.assets);
-    }
-  }
+  useEffect(() => {
+    setSearchInput(initialQuery);
+  }, [initialQuery]);
 
   async function handleFiles(fileList: FileList | null) {
     if (!fileList || fileList.length === 0) return;
@@ -57,7 +52,6 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
           uploadedCount++;
         }
       }
-      await refreshList();
       router.refresh();
       if (firstError) {
         notify(firstError, true);
@@ -87,12 +81,11 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
           folder: editing.folder,
         }),
       });
-      const json = (await res.json()) as { assets?: MediaAssetRecord[]; error?: string };
+      const json = (await res.json()) as { error?: string };
       if (!res.ok) {
         notify(json.error || "Failed to update media item", true);
         return;
       }
-      if (json.assets) setAssets(json.assets);
       setEditing(null);
       notify("Media metadata updated");
       router.refresh();
@@ -110,9 +103,7 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
       return;
     }
     const res = await fetch(`/api/admin/media?id=${asset.id}`, { method: "DELETE" });
-    const json = (await res.json()) as { assets?: MediaAssetRecord[] };
-    if (res.ok && json.assets) {
-      setAssets(json.assets);
+    if (res.ok) {
       if (editing?.id === asset.id) setEditing(null);
       notify("Media item deleted");
       router.refresh();
@@ -128,10 +119,15 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
     }
   }
 
+  function handleSearch(e: FormEvent) {
+    e.preventDefault();
+    updateParams({ q: searchInput.trim() || null });
+  }
+
   return (
     <>
       <div className="adm-top">
-        <h2>Media Library ({assets.length})</h2>
+        <h2>Media Library ({allCount})</h2>
         <div className="adm-row">
           <select
             value={uploadFolder}
@@ -168,33 +164,44 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
       </div>
 
       <div className="adm-card">
-        <div className="adm-row" style={{ justifyContent: "space-between", marginBottom: 14 }}>
-          <div className="adm-tabs" style={{ marginBottom: 0 }}>
-            {FOLDERS.map((f) => (
+        <div className="adm-tabs">
+          {FOLDERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              className={initialFolder === f ? "on" : ""}
+              onClick={() => updateParams({ folder: f })}
+            >
+              {f.charAt(0).toUpperCase() + f.slice(1)} (
+              {f === "all" ? allCount : folderCounts[f] || 0})
+            </button>
+          ))}
+        </div>
+
+        <div className="adm-filterbar">
+          <form className="adm-filterbar__form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              placeholder="Search by filename, alt text, or URL…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button type="submit" className="adm-btn adm-btn--ghost">
+              Search
+            </button>
+            {(initialQuery || initialFolder !== "all") && (
               <button
-                key={f}
                 type="button"
-                className={filterFolder === f ? "on" : ""}
-                onClick={() => setFilterFolder(f)}
+                className="adm-btn adm-btn--ghost"
+                onClick={() => {
+                  setSearchInput("");
+                  updateParams({ q: null, folder: null });
+                }}
               >
-                {f.charAt(0).toUpperCase() + f.slice(1)} (
-                {f === "all" ? assets.length : assets.filter((a) => a.folder === f).length})
+                Reset
               </button>
-            ))}
-          </div>
-          <input
-            placeholder="Search by filename or alt…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            style={{
-              width: 240,
-              padding: "8px 12px",
-              borderRadius: 10,
-              border: "1px solid rgba(42,46,50,.2)",
-              background: "#fff",
-              fontSize: 13.5,
-            }}
-          />
+            )}
+          </form>
         </div>
 
         <p style={{ margin: "0 0 16px", fontSize: 13, color: "#555b61" }}>
@@ -244,11 +251,11 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
           </div>
         )}
 
-        {visible.length === 0 ? (
+        {paginated.items.length === 0 ? (
           <p style={{ color: "#555b61", margin: 0 }}>No media items match this filter.</p>
         ) : (
           <div className="adm-media-grid adm-media-grid--full">
-            {visible.map((asset) => (
+            {paginated.items.map((asset) => (
               <div key={asset.id} className="adm-media-card">
                 <div className="adm-media-tile__img">
                   <img src={asset.url} alt={asset.altText || asset.originalName} />
@@ -289,6 +296,14 @@ export function MediaLibraryManager({ initialAssets }: { initialAssets: MediaAss
             ))}
           </div>
         )}
+
+        <AdminPagination
+          total={paginated.total}
+          page={paginated.page}
+          pageSize={paginated.pageSize}
+          totalPages={paginated.totalPages}
+          pageSizeOptions={[12, 24, 48]}
+        />
       </div>
 
       {toast && (

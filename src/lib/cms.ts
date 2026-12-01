@@ -80,6 +80,27 @@ export interface MediaAssetRecord {
   createdAt: string;
 }
 
+export interface PaginatedResult<T> {
+  items: T[];
+  total: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
+}
+
+export function normalizePagination(
+  pageRaw?: number | string,
+  pageSizeRaw?: number | string,
+  defaultSize = 10
+): { page: number; pageSize: number; offset: number } {
+  const pageSize = Math.max(
+    1,
+    Math.min(100, Math.floor(Number(pageSizeRaw) || defaultSize))
+  );
+  const page = Math.max(1, Math.floor(Number(pageRaw) || 1));
+  return { page, pageSize, offset: (page - 1) * pageSize };
+}
+
 export interface DynamicSitePayload {
   content: SiteContent;
   settings: SiteSettingsRecord;
@@ -198,7 +219,11 @@ export async function getAllProjects(onlyPublished = false): Promise<ProjectReco
     ? "SELECT * FROM projects WHERE is_published = 1 ORDER BY sort_order ASC, id ASC"
     : "SELECT * FROM projects ORDER BY sort_order ASC, id ASC";
   const rows = await dbQuery<RowDataPacket[]>(sql);
-  return rows.map((r) => ({
+  return rows.map(mapProjectRow);
+}
+
+function mapProjectRow(r: RowDataPacket): ProjectRecord {
+  return {
     id: Number(r.id),
     slug: String(r.slug),
     sortOrder: Number(r.sort_order),
@@ -217,7 +242,47 @@ export async function getAllProjects(onlyPublished = false): Promise<ProjectReco
     afterAltAr: String(r.after_alt_ar),
     notesEn: safeParse<RoomNote[]>(r.notes_en_json, []),
     notesAr: safeParse<RoomNote[]>(r.notes_ar_json, []),
-  }));
+  };
+}
+
+export async function getProjectsPaginated(opts: {
+  q?: string;
+  status?: "all" | "published" | "draft";
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResult<ProjectRecord>> {
+  await ensureDatabaseReady();
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (opts.status === "published") clauses.push("is_published = 1");
+  else if (opts.status === "draft") clauses.push("is_published = 0");
+
+  if (opts.q && opts.q.trim()) {
+    const like = `%${opts.q.trim()}%`;
+    clauses.push(
+      "(slug LIKE ? OR title_en LIKE ? OR title_ar LIKE ? OR where_en LIKE ? OR where_ar LIKE ?)"
+    );
+    params.push(like, like, like, like, like);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const countRows = await dbQuery<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM projects ${where}`,
+    params
+  );
+  const total = Number(countRows[0]?.cnt ?? 0);
+  const { pageSize, page: rawPage } = normalizePagination(opts.page, opts.pageSize, 10);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(rawPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await dbQuery<RowDataPacket[]>(
+    `SELECT * FROM projects ${where} ORDER BY sort_order ASC, id ASC LIMIT ${pageSize} OFFSET ${offset}`,
+    params
+  );
+
+  return { items: rows.map(mapProjectRow), total, page, pageSize, totalPages };
 }
 
 export async function upsertProject(
@@ -299,12 +364,8 @@ export async function deleteProject(id: number): Promise<void> {
   await dbExecute("DELETE FROM projects WHERE id = ?", [id]);
 }
 
-export async function getAllMaterialSpots(): Promise<MaterialSpotRecord[]> {
-  await ensureDatabaseReady();
-  const rows = await dbQuery<RowDataPacket[]>(
-    "SELECT * FROM material_spots ORDER BY sort_order ASC, id ASC"
-  );
-  return rows.map((r) => ({
+function mapSpotRow(r: RowDataPacket): MaterialSpotRecord {
+  return {
     id: Number(r.id),
     sortOrder: Number(r.sort_order),
     posX: String(r.pos_x),
@@ -315,7 +376,51 @@ export async function getAllMaterialSpots(): Promise<MaterialSpotRecord[]> {
     srcAr: String(r.src_ar),
     useEn: String(r.use_en),
     useAr: String(r.use_ar),
-  }));
+  };
+}
+
+export async function getAllMaterialSpots(): Promise<MaterialSpotRecord[]> {
+  await ensureDatabaseReady();
+  const rows = await dbQuery<RowDataPacket[]>(
+    "SELECT * FROM material_spots ORDER BY sort_order ASC, id ASC"
+  );
+  return rows.map(mapSpotRow);
+}
+
+export async function getMaterialSpotsPaginated(opts: {
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResult<MaterialSpotRecord>> {
+  await ensureDatabaseReady();
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (opts.q && opts.q.trim()) {
+    const like = `%${opts.q.trim()}%`;
+    clauses.push(
+      "(name_en LIKE ? OR name_ar LIKE ? OR src_en LIKE ? OR src_ar LIKE ? OR use_en LIKE ? OR use_ar LIKE ?)"
+    );
+    params.push(like, like, like, like, like, like);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const countRows = await dbQuery<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM material_spots ${where}`,
+    params
+  );
+  const total = Number(countRows[0]?.cnt ?? 0);
+  const { pageSize, page: rawPage } = normalizePagination(opts.page, opts.pageSize, 10);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(rawPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await dbQuery<RowDataPacket[]>(
+    `SELECT * FROM material_spots ${where} ORDER BY sort_order ASC, id ASC LIMIT ${pageSize} OFFSET ${offset}`,
+    params
+  );
+
+  return { items: rows.map(mapSpotRow), total, page, pageSize, totalPages };
 }
 
 export async function upsertMaterialSpot(
@@ -395,12 +500,8 @@ export async function createEnquiry(input: {
   return res.insertId;
 }
 
-export async function getAllEnquiries(): Promise<EnquiryRecord[]> {
-  await ensureDatabaseReady();
-  const rows = await dbQuery<RowDataPacket[]>(
-    "SELECT id, full_name, phone, email, service, scopes_json, details, locale, status, created_at FROM enquiries ORDER BY created_at DESC LIMIT 300"
-  );
-  return rows.map((r) => ({
+function mapEnquiryRow(r: RowDataPacket): EnquiryRecord {
+  return {
     id: Number(r.id),
     fullName: String(r.full_name),
     phone: String(r.phone || ""),
@@ -411,7 +512,78 @@ export async function getAllEnquiries(): Promise<EnquiryRecord[]> {
     locale: String(r.locale || "en"),
     status: (r.status as "new" | "contacted" | "archived") || "new",
     createdAt: new Date(r.created_at).toISOString(),
-  }));
+  };
+}
+
+export async function getAllEnquiries(): Promise<EnquiryRecord[]> {
+  await ensureDatabaseReady();
+  const rows = await dbQuery<RowDataPacket[]>(
+    "SELECT id, full_name, phone, email, service, scopes_json, details, locale, status, created_at FROM enquiries ORDER BY created_at DESC LIMIT 300"
+  );
+  return rows.map(mapEnquiryRow);
+}
+
+export async function getEnquiriesPaginated(opts: {
+  q?: string;
+  status?: "all" | "new" | "contacted" | "archived";
+  locale?: "all" | "en" | "ar";
+  page?: number;
+  pageSize?: number;
+}): Promise<
+  PaginatedResult<EnquiryRecord> & {
+    counts: { all: number; new: number; contacted: number; archived: number };
+  }
+> {
+  await ensureDatabaseReady();
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (opts.status && opts.status !== "all") {
+    clauses.push("status = ?");
+    params.push(opts.status);
+  }
+  if (opts.locale && opts.locale !== "all") {
+    clauses.push("locale = ?");
+    params.push(opts.locale);
+  }
+  if (opts.q && opts.q.trim()) {
+    const like = `%${opts.q.trim()}%`;
+    clauses.push(
+      "(full_name LIKE ? OR email LIKE ? OR phone LIKE ? OR service LIKE ? OR details LIKE ?)"
+    );
+    params.push(like, like, like, like, like);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const [countRows, statusRows] = await Promise.all([
+    dbQuery<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM enquiries ${where}`, params),
+    dbQuery<RowDataPacket[]>("SELECT status, COUNT(*) AS cnt FROM enquiries GROUP BY status"),
+  ]);
+
+  const counts = { all: 0, new: 0, contacted: 0, archived: 0 };
+  for (const r of statusRows) {
+    const c = Number(r.cnt ?? 0);
+    counts.all += c;
+    if (r.status === "new") counts.new = c;
+    else if (r.status === "contacted") counts.contacted = c;
+    else if (r.status === "archived") counts.archived = c;
+  }
+
+  const total = Number(countRows[0]?.cnt ?? 0);
+  const { pageSize, page: rawPage } = normalizePagination(opts.page, opts.pageSize, 10);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(rawPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await dbQuery<RowDataPacket[]>(
+    `SELECT id, full_name, phone, email, service, scopes_json, details, locale, status, created_at
+     FROM enquiries ${where}
+     ORDER BY created_at DESC, id DESC
+     LIMIT ${pageSize} OFFSET ${offset}`,
+    params
+  );
+
+  return { items: rows.map(mapEnquiryRow), total, page, pageSize, totalPages, counts };
 }
 
 export async function updateEnquiryStatus(
@@ -439,6 +611,83 @@ function mapMediaRow(r: RowDataPacket): MediaAssetRecord {
     sizeBytes: Number(r.size_bytes || 0),
     altText: String(r.alt_text || ""),
     createdAt: new Date(r.created_at).toISOString(),
+  };
+}
+
+export async function getMediaAssetsPaginated(opts: {
+  folder?: string;
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<
+  PaginatedResult<MediaAssetRecord> & { folderCounts: Record<string, number>; allCount: number }
+> {
+  await ensureDatabaseReady();
+  const clauses: string[] = [];
+  const params: (string | number)[] = [];
+
+  if (opts.folder && opts.folder !== "all") {
+    clauses.push("folder = ?");
+    params.push(opts.folder);
+  }
+  if (opts.q && opts.q.trim()) {
+    const like = `%${opts.q.trim()}%`;
+    clauses.push("(original_name LIKE ? OR alt_text LIKE ? OR url LIKE ?)");
+    params.push(like, like, like);
+  }
+
+  const where = clauses.length ? `WHERE ${clauses.join(" AND ")}` : "";
+  const [countRows, folderRows] = await Promise.all([
+    dbQuery<RowDataPacket[]>(`SELECT COUNT(*) AS cnt FROM media_assets ${where}`, params),
+    dbQuery<RowDataPacket[]>("SELECT folder, COUNT(*) AS cnt FROM media_assets GROUP BY folder"),
+  ]);
+
+  const folderCounts: Record<string, number> = {};
+  let allCount = 0;
+  for (const r of folderRows) {
+    const c = Number(r.cnt ?? 0);
+    folderCounts[String(r.folder)] = c;
+    allCount += c;
+  }
+
+  const total = Number(countRows[0]?.cnt ?? 0);
+  const { pageSize, page: rawPage } = normalizePagination(opts.page, opts.pageSize, 12);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(rawPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await dbQuery<RowDataPacket[]>(
+    `SELECT id, url, r2_key, sha256, original_name, folder, mime_type, size_bytes, alt_text, created_at
+     FROM media_assets ${where}
+     ORDER BY created_at DESC, id DESC
+     LIMIT ${pageSize} OFFSET ${offset}`,
+    params
+  );
+
+  return { items: rows.map(mapMediaRow), total, page, pageSize, totalPages, folderCounts, allCount };
+}
+
+export async function getAdminSidebarCounts(): Promise<{
+  projects: number;
+  spots: number;
+  media: number;
+  newEnquiries: number;
+  visits: number;
+}> {
+  await ensureDatabaseReady();
+  const [p, s, m, e, v] = await Promise.all([
+    dbQuery<RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM projects"),
+    dbQuery<RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM material_spots"),
+    dbQuery<RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM media_assets"),
+    dbQuery<RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM enquiries WHERE status = 'new'"),
+    dbQuery<RowDataPacket[]>("SELECT COUNT(*) AS cnt FROM site_visits WHERE device_type != 'bot'"),
+  ]);
+  return {
+    projects: Number(p[0]?.cnt ?? 0),
+    spots: Number(s[0]?.cnt ?? 0),
+    media: Number(m[0]?.cnt ?? 0),
+    newEnquiries: Number(e[0]?.cnt ?? 0),
+    visits: Number(v[0]?.cnt ?? 0),
   };
 }
 

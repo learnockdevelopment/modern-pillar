@@ -2,9 +2,16 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { AnalyticsRange, AnalyticsSummary, BreakdownItem } from "@/lib/analytics";
+import { useEffect, useState, type FormEvent } from "react";
+import type {
+  AnalyticsRange,
+  AnalyticsSummary,
+  BreakdownItem,
+  RecentVisitRecord,
+} from "@/lib/analytics";
+import type { PaginatedResult } from "@/lib/cms";
 import { useAdminToast } from "./adminClient";
+import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
 const RANGES: { key: AnalyticsRange; label: string }[] = [
   { key: "7d", label: "Last 7 Days" },
@@ -49,10 +56,33 @@ function BreakdownCard({ title, items, emptyText }: { title: string; items: Brea
   );
 }
 
-export function AnalyticsDashboard({ summary }: { summary: AnalyticsSummary }) {
+export function AnalyticsDashboard({
+  summary,
+  visitsPaginated,
+  initialLocale,
+  initialDevice,
+  initialQuery,
+}: {
+  summary: AnalyticsSummary;
+  visitsPaginated: PaginatedResult<RecentVisitRecord>;
+  initialLocale: "all" | "en" | "ar";
+  initialDevice: "all" | "desktop" | "mobile" | "tablet";
+  initialQuery: string;
+}) {
   const router = useRouter();
+  const { updateParams } = useServerTableNav();
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const [busy, setBusy] = useState(false);
   const { toast, notify } = useAdminToast();
+
+  useEffect(() => {
+    setSearchInput(initialQuery);
+  }, [initialQuery]);
+
+  function handleSearch(e: FormEvent) {
+    e.preventDefault();
+    updateParams({ q: searchInput.trim() || null });
+  }
 
   const maxDaily = Math.max(1, ...summary.daily.map((d) => d.visits));
 
@@ -203,9 +233,54 @@ export function AnalyticsDashboard({ summary }: { summary: AnalyticsSummary }) {
 
       {/* RECENT VISITS LOG */}
       <div className="adm-card">
-        <h3>Recent Visits (Latest {summary.recentVisits.length})</h3>
-        {summary.recentVisits.length === 0 ? (
-          <p style={{ margin: 0, color: "#7d848b", fontSize: 14 }}>No visit records yet.</p>
+        <h3>Visits Log ({visitsPaginated.total})</h3>
+        <div className="adm-filterbar">
+          <form className="adm-filterbar__form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              placeholder="Search path, country, city, referrer, browser, UTM…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <select
+              value={initialLocale}
+              onChange={(e) => updateParams({ locale: e.target.value })}
+            >
+              <option value="all">All Languages</option>
+              <option value="en">English (/)</option>
+              <option value="ar">Arabic (/ar)</option>
+            </select>
+            <select
+              value={initialDevice}
+              onChange={(e) => updateParams({ device: e.target.value })}
+            >
+              <option value="all">All Devices</option>
+              <option value="desktop">Desktop</option>
+              <option value="mobile">Mobile</option>
+              <option value="tablet">Tablet</option>
+            </select>
+            <button type="submit" className="adm-btn adm-btn--ghost">
+              Search
+            </button>
+            {(initialQuery || initialLocale !== "all" || initialDevice !== "all") && (
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost"
+                onClick={() => {
+                  setSearchInput("");
+                  updateParams({ q: null, locale: null, device: null });
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </form>
+        </div>
+
+        {visitsPaginated.items.length === 0 ? (
+          <p style={{ margin: 0, color: "#7d848b", fontSize: 14 }}>
+            No visit records match the current filter.
+          </p>
         ) : (
           <div style={{ overflowX: "auto" }}>
             <table className="adm-table">
@@ -220,7 +295,7 @@ export function AnalyticsDashboard({ summary }: { summary: AnalyticsSummary }) {
                 </tr>
               </thead>
               <tbody>
-                {summary.recentVisits.map((v) => (
+                {visitsPaginated.items.map((v) => (
                   <tr key={v.id}>
                     <td style={{ fontSize: 12.5, whiteSpace: "nowrap" }}>
                       {new Date(v.createdAt).toLocaleString()}
@@ -261,6 +336,14 @@ export function AnalyticsDashboard({ summary }: { summary: AnalyticsSummary }) {
             </table>
           </div>
         )}
+
+        <AdminPagination
+          total={visitsPaginated.total}
+          page={visitsPaginated.page}
+          pageSize={visitsPaginated.pageSize}
+          totalPages={visitsPaginated.totalPages}
+          pageSizeOptions={[15, 30, 50]}
+        />
       </div>
 
       {toast && (

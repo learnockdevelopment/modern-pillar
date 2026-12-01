@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { MediaAssetRecord } from "@/lib/cms";
 import { formatBytes, uploadImageViaApi } from "./adminClient";
+import { AdminPagination } from "./AdminPagination";
 
 const FOLDERS = ["all", "branding", "projects", "studio", "materials", "general"] as const;
 
@@ -21,17 +22,30 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
   const [uploading, setUploading] = useState(false);
   const [filterFolder, setFilterFolder] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(12);
+  const [total, setTotal] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
 
-  const loadAssets = useCallback(async (fld: string, q: string) => {
+  const loadAssets = useCallback(async (fld: string, q: string, pg: number, ps: number) => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (fld !== "all") params.set("folder", fld);
       if (q.trim()) params.set("q", q.trim());
+      params.set("page", String(pg));
+      params.set("pageSize", String(ps));
       const res = await fetch(`/api/admin/media?${params.toString()}`, { cache: "no-store" });
       if (!res.ok) return;
-      const json = (await res.json()) as { assets?: MediaAssetRecord[] };
+      const json = (await res.json()) as {
+        assets?: MediaAssetRecord[];
+        pagination?: { total: number; page: number; pageSize: number; totalPages: number };
+      };
       setAssets(json.assets || []);
+      if (json.pagination) {
+        setTotal(json.pagination.total);
+        setTotalPages(json.pagination.totalPages);
+      }
     } finally {
       setLoading(false);
     }
@@ -39,8 +53,8 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
 
   useEffect(() => {
     if (!open) return;
-    loadAssets(filterFolder, query);
-  }, [open, filterFolder, query, loadAssets]);
+    loadAssets(filterFolder, query, page, pageSize);
+  }, [open, filterFolder, query, page, pageSize, loadAssets]);
 
   async function handleDirectUpload(file: File) {
     setUploading(true);
@@ -57,7 +71,8 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
           : "Uploaded to Cloudflare R2 & saved to Media Library"
       );
       if (open) {
-        loadAssets(filterFolder, query);
+        setPage(1);
+        loadAssets(filterFolder, query, 1, pageSize);
       }
     } finally {
       setUploading(false);
@@ -125,7 +140,10 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
                     key={f}
                     type="button"
                     className={filterFolder === f ? "on" : ""}
-                    onClick={() => setFilterFolder(f)}
+                    onClick={() => {
+                      setFilterFolder(f);
+                      setPage(1);
+                    }}
                   >
                     {f.charAt(0).toUpperCase() + f.slice(1)}
                   </button>
@@ -135,7 +153,10 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
                 <input
                   placeholder="Search filename…"
                   value={query}
-                  onChange={(e) => setQuery(e.target.value)}
+                  onChange={(e) => {
+                    setQuery(e.target.value);
+                    setPage(1);
+                  }}
                   style={{ width: 200, padding: "7px 10px", fontSize: 13 }}
                 />
                 <label className="adm-btn adm-btn--gold" style={{ padding: "8px 13px", fontSize: 12.5 }}>
@@ -189,6 +210,18 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
                   })}
                 </div>
               )}
+              <AdminPagination
+                total={total}
+                page={page}
+                pageSize={pageSize}
+                totalPages={totalPages}
+                pageSizeOptions={[12, 24, 48]}
+                onPageChange={(p) => setPage(p)}
+                onPageSizeChange={(ps) => {
+                  setPageSize(ps);
+                  setPage(1);
+                }}
+              />
             </div>
           </div>
         </div>

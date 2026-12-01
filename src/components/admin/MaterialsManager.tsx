@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type CSSProperties } from "react";
-import type { MaterialSpotRecord } from "@/lib/cms";
+import { useEffect, useState, type CSSProperties, type FormEvent } from "react";
+import type { MaterialSpotRecord, PaginatedResult } from "@/lib/cms";
 import { useAdminToast } from "./adminClient";
+import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
 type DraftSpot = Omit<MaterialSpotRecord, "id"> & { id?: number };
 
@@ -20,17 +21,26 @@ const EMPTY_SPOT: DraftSpot = {
 };
 
 export function MaterialsManager({
-  initialSpots,
+  paginated,
+  allSpots,
+  initialQuery,
   materialsImageUrl,
 }: {
-  initialSpots: MaterialSpotRecord[];
+  paginated: PaginatedResult<MaterialSpotRecord>;
+  allSpots: MaterialSpotRecord[];
+  initialQuery: string;
   materialsImageUrl: string;
 }) {
   const router = useRouter();
-  const [spots, setSpots] = useState<MaterialSpotRecord[]>(initialSpots);
+  const { updateParams } = useServerTableNav();
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const [draft, setDraft] = useState<DraftSpot | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, notify } = useAdminToast();
+
+  useEffect(() => {
+    setSearchInput(initialQuery);
+  }, [initialQuery]);
 
   async function handleSave() {
     if (!draft) return;
@@ -41,15 +51,11 @@ export function MaterialsManager({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),
       });
-      const json = (await res.json()) as {
-        materialSpots?: MaterialSpotRecord[];
-        error?: string;
-      };
+      const json = (await res.json()) as { error?: string };
       if (!res.ok) {
         notify(json.error || "Failed to save hotspot", true);
         return;
       }
-      if (json.materialSpots) setSpots(json.materialSpots);
       setDraft(null);
       notify("Material hotspot saved");
       router.refresh();
@@ -61,22 +67,25 @@ export function MaterialsManager({
   async function handleDelete(id: number) {
     if (!confirm("Delete this material hotspot?")) return;
     const res = await fetch(`/api/admin/materials?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { materialSpots?: MaterialSpotRecord[] };
-    if (res.ok && json.materialSpots) {
-      setSpots(json.materialSpots);
+    if (res.ok) {
       if (draft?.id === id) setDraft(null);
       notify("Material hotspot deleted");
       router.refresh();
     }
   }
 
+  function handleSearch(e: FormEvent) {
+    e.preventDefault();
+    updateParams({ q: searchInput.trim() || null });
+  }
+
   return (
     <>
       <div className="adm-top">
-        <h2>Materials Board Hotspots</h2>
+        <h2>Materials Board Hotspots ({paginated.total})</h2>
         <button
           className="adm-btn adm-btn--gold"
-          onClick={() => setDraft({ ...EMPTY_SPOT, sortOrder: spots.length + 1 })}
+          onClick={() => setDraft({ ...EMPTY_SPOT, sortOrder: allSpots.length + 1 })}
         >
           + Add Material Hotspot
         </button>
@@ -95,7 +104,7 @@ export function MaterialsManager({
           }}
         >
           <img src={materialsImageUrl} alt="Materials board" />
-          {spots.map((s) => (
+          {allSpots.map((s) => (
             <button
               key={s.id}
               type="button"
@@ -204,44 +213,81 @@ export function MaterialsManager({
       )}
 
       <div className="adm-card">
-        <table className="adm-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Coords</th>
-              <th>Material (EN / AR)</th>
-              <th>Used In</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {spots.map((s) => (
-              <tr key={s.id}>
-                <td>{s.sortOrder}</td>
-                <td>
-                  {s.posX}, {s.posY}
-                </td>
-                <td>
-                  <strong>{s.nameEn}</strong>
-                  <div dir="rtl" style={{ color: "#555b61", fontSize: 13 }}>
-                    {s.nameAr}
-                  </div>
-                </td>
-                <td>{s.useEn}</td>
-                <td>
-                  <div className="adm-row">
-                    <button className="adm-btn adm-btn--ghost" onClick={() => setDraft(s)}>
-                      Edit
-                    </button>
-                    <button className="adm-btn adm-btn--danger" onClick={() => handleDelete(s.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </td>
+        <div className="adm-filterbar">
+          <form className="adm-filterbar__form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              placeholder="Search material name, origin, or project usage…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <button type="submit" className="adm-btn adm-btn--ghost">
+              Search
+            </button>
+            {initialQuery && (
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost"
+                onClick={() => {
+                  setSearchInput("");
+                  updateParams({ q: null });
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </form>
+        </div>
+
+        {paginated.items.length === 0 ? (
+          <p style={{ color: "#555b61", margin: 0 }}>No material hotspots match your search.</p>
+        ) : (
+          <table className="adm-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Coords</th>
+                <th>Material (EN / AR)</th>
+                <th>Used In</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {paginated.items.map((s) => (
+                <tr key={s.id}>
+                  <td>{s.sortOrder}</td>
+                  <td>
+                    {s.posX}, {s.posY}
+                  </td>
+                  <td>
+                    <strong>{s.nameEn}</strong>
+                    <div dir="rtl" style={{ color: "#555b61", fontSize: 13 }}>
+                      {s.nameAr}
+                    </div>
+                  </td>
+                  <td>{s.useEn}</td>
+                  <td>
+                    <div className="adm-row">
+                      <button className="adm-btn adm-btn--ghost" onClick={() => setDraft(s)}>
+                        Edit
+                      </button>
+                      <button className="adm-btn adm-btn--danger" onClick={() => handleDelete(s.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <AdminPagination
+          total={paginated.total}
+          page={paginated.page}
+          pageSize={paginated.pageSize}
+          totalPages={paginated.totalPages}
+        />
       </div>
 
       {toast && (

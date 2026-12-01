@@ -1,11 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { ProjectRecord } from "@/lib/cms";
+import { useEffect, useState, type FormEvent } from "react";
+import type { PaginatedResult, ProjectRecord } from "@/lib/cms";
 import type { RoomNote } from "@/content/siteContent";
 import { useAdminToast } from "./adminClient";
 import { MediaPickerField } from "./MediaPickerField";
+import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
 type DraftProject = Omit<ProjectRecord, "id"> & { id?: number };
 
@@ -31,12 +32,25 @@ const EMPTY_PROJECT: DraftProject = {
 
 const EMPTY_NOTE: RoomNote = { type: "after", x: ".5", y: ".5", text: "" };
 
-export function ProjectsManager({ initialProjects }: { initialProjects: ProjectRecord[] }) {
+export function ProjectsManager({
+  paginated,
+  initialQuery,
+  initialStatus,
+}: {
+  paginated: PaginatedResult<ProjectRecord>;
+  initialQuery: string;
+  initialStatus: "all" | "published" | "draft";
+}) {
   const router = useRouter();
-  const [projects, setProjects] = useState<ProjectRecord[]>(initialProjects);
+  const { updateParams } = useServerTableNav();
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const [draft, setDraft] = useState<DraftProject | null>(null);
   const [busy, setBusy] = useState(false);
   const { toast, notify } = useAdminToast();
+
+  useEffect(() => {
+    setSearchInput(initialQuery);
+  }, [initialQuery]);
 
   function startEdit(p: DraftProject) {
     setDraft(structuredClone(p));
@@ -72,12 +86,11 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft),
       });
-      const json = (await res.json()) as { projects?: ProjectRecord[]; error?: string };
+      const json = (await res.json()) as { error?: string };
       if (!res.ok) {
         notify(json.error || "Failed to save project", true);
         return;
       }
-      if (json.projects) setProjects(json.projects);
       setDraft(null);
       notify("Project saved to MySQL");
       router.refresh();
@@ -89,22 +102,25 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
   async function handleDelete(id: number) {
     if (!confirm("Delete this project permanently?")) return;
     const res = await fetch(`/api/admin/projects?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { projects?: ProjectRecord[] };
-    if (res.ok && json.projects) {
-      setProjects(json.projects);
+    if (res.ok) {
       if (draft?.id === id) setDraft(null);
       notify("Project deleted");
       router.refresh();
     }
   }
 
+  function handleSearch(e: FormEvent) {
+    e.preventDefault();
+    updateParams({ q: searchInput.trim() || null });
+  }
+
   return (
     <>
       <div className="adm-top">
-        <h2>Projects (Before & After)</h2>
+        <h2>Projects ({paginated.total})</h2>
         <button
           className="adm-btn adm-btn--gold"
-          onClick={() => startEdit({ ...EMPTY_PROJECT, sortOrder: projects.length + 1 })}
+          onClick={() => startEdit({ ...EMPTY_PROJECT, sortOrder: paginated.total + 1 })}
         >
           + Add Project
         </button>
@@ -224,7 +240,6 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
             </div>
           </div>
 
-          {/* Visual Callout Notes — English */}
           <div className="adm-subcard">
             <div className="adm-row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
               <h4 style={{ margin: 0 }}>Photo Callout Notes — English ({draft.notesEn.length})</h4>
@@ -270,7 +285,6 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
             ))}
           </div>
 
-          {/* Visual Callout Notes — Arabic */}
           <div className="adm-subcard">
             <div className="adm-row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
               <h4 style={{ margin: 0 }}>Photo Callout Notes — Arabic ({draft.notesAr.length})</h4>
@@ -337,55 +351,100 @@ export function ProjectsManager({ initialProjects }: { initialProjects: ProjectR
       )}
 
       <div className="adm-card">
-        <table className="adm-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>Preview</th>
-              <th>Title (EN / AR)</th>
-              <th>Days</th>
-              <th>Status</th>
-              <th>Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {projects.map((p) => (
-              <tr key={p.id}>
-                <td>{p.sortOrder}</td>
-                <td>
-                  <div className="adm-row">
-                    <img className="adm-thumb" src={p.beforeImageUrl} alt="" />
-                    <img className="adm-thumb" src={p.afterImageUrl} alt="" />
-                  </div>
-                </td>
-                <td>
-                  <strong>{p.titleEn}</strong>
-                  <div dir="rtl" style={{ color: "#555b61", fontSize: 13 }}>
-                    {p.titleAr}
-                  </div>
-                </td>
-                <td>{p.days}d</td>
-                <td>
-                  <span
-                    className={`adm-status ${p.isPublished ? "adm-status--contacted" : "adm-status--archived"}`}
-                  >
-                    {p.isPublished ? "Published" : "Draft"}
-                  </span>
-                </td>
-                <td>
-                  <div className="adm-row">
-                    <button className="adm-btn adm-btn--ghost" onClick={() => startEdit(p)}>
-                      Edit
-                    </button>
-                    <button className="adm-btn adm-btn--danger" onClick={() => handleDelete(p.id)}>
-                      Delete
-                    </button>
-                  </div>
-                </td>
+        <div className="adm-filterbar">
+          <form className="adm-filterbar__form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              placeholder="Search title, slug, or location…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <select
+              value={initialStatus}
+              onChange={(e) => updateParams({ status: e.target.value })}
+            >
+              <option value="all">All Statuses</option>
+              <option value="published">Published</option>
+              <option value="draft">Draft</option>
+            </select>
+            <button type="submit" className="adm-btn adm-btn--ghost">
+              Search
+            </button>
+            {(initialQuery || initialStatus !== "all") && (
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost"
+                onClick={() => {
+                  setSearchInput("");
+                  updateParams({ q: null, status: null });
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </form>
+        </div>
+
+        {paginated.items.length === 0 ? (
+          <p style={{ color: "#555b61", margin: 0 }}>No projects match the current filter.</p>
+        ) : (
+          <table className="adm-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>Preview</th>
+                <th>Title (EN / AR)</th>
+                <th>Days</th>
+                <th>Status</th>
+                <th>Actions</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {paginated.items.map((p) => (
+                <tr key={p.id}>
+                  <td>{p.sortOrder}</td>
+                  <td>
+                    <div className="adm-row">
+                      <img className="adm-thumb" src={p.beforeImageUrl} alt="" />
+                      <img className="adm-thumb" src={p.afterImageUrl} alt="" />
+                    </div>
+                  </td>
+                  <td>
+                    <strong>{p.titleEn}</strong>
+                    <div dir="rtl" style={{ color: "#555b61", fontSize: 13 }}>
+                      {p.titleAr}
+                    </div>
+                  </td>
+                  <td>{p.days}d</td>
+                  <td>
+                    <span
+                      className={`adm-status ${p.isPublished ? "adm-status--contacted" : "adm-status--archived"}`}
+                    >
+                      {p.isPublished ? "Published" : "Draft"}
+                    </span>
+                  </td>
+                  <td>
+                    <div className="adm-row">
+                      <button className="adm-btn adm-btn--ghost" onClick={() => startEdit(p)}>
+                        Edit
+                      </button>
+                      <button className="adm-btn adm-btn--danger" onClick={() => handleDelete(p.id)}>
+                        Delete
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+
+        <AdminPagination
+          total={paginated.total}
+          page={paginated.page}
+          pageSize={paginated.pageSize}
+          totalPages={paginated.totalPages}
+        />
       </div>
 
       {toast && (

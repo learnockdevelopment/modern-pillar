@@ -3,6 +3,7 @@ import { getCurrentAdmin } from "@/lib/auth";
 import {
   deleteMediaAssetRecord,
   getAllMediaAssets,
+  getMediaAssetsPaginated,
   updateMediaAssetMeta,
 } from "@/lib/cms";
 import { ALLOWED_MEDIA_FOLDERS, deleteFromR2 } from "@/lib/r2";
@@ -18,8 +19,20 @@ export async function GET(req: NextRequest) {
 
   const folder = req.nextUrl.searchParams.get("folder") || "all";
   const q = req.nextUrl.searchParams.get("q") || "";
-  const assets = await getAllMediaAssets({ folder, q });
-  return NextResponse.json({ assets });
+  const page = Number(req.nextUrl.searchParams.get("page") || "1");
+  const pageSize = Number(req.nextUrl.searchParams.get("pageSize") || "12");
+  const result = await getMediaAssetsPaginated({ folder, q, page, pageSize });
+  return NextResponse.json({
+    assets: result.items,
+    pagination: {
+      total: result.total,
+      page: result.page,
+      pageSize: result.pageSize,
+      totalPages: result.totalPages,
+    },
+    folderCounts: result.folderCounts,
+    allCount: result.allCount,
+  });
 }
 
 export async function PATCH(req: NextRequest) {

@@ -2,6 +2,7 @@ import crypto from "crypto";
 import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import { ensureDatabaseReady } from "./schema";
+import { normalizePagination, type PaginatedResult } from "./cms";
 
 export type AnalyticsRange = "7d" | "30d" | "90d" | "all";
 
@@ -186,6 +187,90 @@ export async function getTotalVisitsCount(): Promise<number> {
 export async function clearAllVisits(): Promise<void> {
   await ensureDatabaseReady();
   await dbExecute("DELETE FROM site_visits");
+}
+
+export async function getVisitsPaginated(opts: {
+  range?: AnalyticsRange;
+  locale?: "all" | "en" | "ar";
+  device?: "all" | "desktop" | "mobile" | "tablet";
+  q?: string;
+  page?: number;
+  pageSize?: number;
+}): Promise<PaginatedResult<RecentVisitRecord>> {
+  await ensureDatabaseReady();
+  const clauses: string[] = ["device_type != 'bot'"];
+  const params: (string | number)[] = [];
+
+  const daysMap: Record<AnalyticsRange, number | null> = {
+    "7d": 7,
+    "30d": 30,
+    "90d": 90,
+    all: null,
+  };
+  const days = daysMap[opts.range || "30d"];
+  if (days) {
+    clauses.push("created_at >= DATE_SUB(NOW(), INTERVAL ? DAY)");
+    params.push(days);
+  }
+  if (opts.locale && opts.locale !== "all") {
+    clauses.push("locale = ?");
+    params.push(opts.locale);
+  }
+  if (opts.device && opts.device !== "all") {
+    clauses.push("device_type = ?");
+    params.push(opts.device);
+  }
+  if (opts.q && opts.q.trim()) {
+    const like = `%${opts.q.trim()}%`;
+    clauses.push(
+      "(path LIKE ? OR country LIKE ? OR city LIKE ? OR referrer_host LIKE ? OR browser LIKE ? OR os LIKE ? OR utm_source LIKE ? OR utm_campaign LIKE ?)"
+    );
+    params.push(like, like, like, like, like, like, like, like);
+  }
+
+  const where = `WHERE ${clauses.join(" AND ")}`;
+  const countRows = await dbQuery<RowDataPacket[]>(
+    `SELECT COUNT(*) AS cnt FROM site_visits ${where}`,
+    params
+  );
+  const total = Number(countRows[0]?.cnt ?? 0);
+  const { pageSize, page: rawPage } = normalizePagination(opts.page, opts.pageSize, 15);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const page = Math.min(rawPage, totalPages);
+  const offset = (page - 1) * pageSize;
+
+  const rows = await dbQuery<RowDataPacket[]>(
+    `SELECT id, path, locale, referrer_host, utm_source, utm_campaign, device_type,
+            browser, os, country, city, screen_size, duration_sec, max_scroll_pct, created_at
+     FROM site_visits ${where}
+     ORDER BY created_at DESC, id DESC
+     LIMIT ${pageSize} OFFSET ${offset}`,
+    params
+  );
+
+  return {
+    items: rows.map((r) => ({
+      id: Number(r.id),
+      path: String(r.path),
+      locale: String(r.locale),
+      referrerHost: String(r.referrer_host || "Direct"),
+      utmSource: String(r.utm_source || ""),
+      utmCampaign: String(r.utm_campaign || ""),
+      deviceType: String(r.device_type || "desktop"),
+      browser: String(r.browser || "Other"),
+      os: String(r.os || "Other"),
+      country: String(r.country || "Unknown"),
+      city: String(r.city || ""),
+      screenSize: String(r.screen_size || ""),
+      durationSec: Number(r.duration_sec ?? 0),
+      maxScrollPct: Number(r.max_scroll_pct ?? 0),
+      createdAt: new Date(r.created_at).toISOString(),
+    })),
+    total,
+    page,
+    pageSize,
+    totalPages,
+  };
 }
 
 function toBreakdown(rows: RowDataPacket[], total: number): BreakdownItem[] {

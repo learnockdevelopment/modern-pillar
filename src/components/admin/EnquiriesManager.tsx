@@ -1,20 +1,34 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import type { EnquiryRecord } from "@/lib/cms";
+import { useEffect, useState, type FormEvent } from "react";
+import type { EnquiryRecord, PaginatedResult } from "@/lib/cms";
 import { useAdminToast } from "./adminClient";
+import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
 type FilterStatus = "all" | "new" | "contacted" | "archived";
 
-export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: EnquiryRecord[] }) {
+export function EnquiriesManager({
+  paginated,
+  counts,
+  initialQuery,
+  initialStatus,
+  initialLocale,
+}: {
+  paginated: PaginatedResult<EnquiryRecord>;
+  counts: { all: number; new: number; contacted: number; archived: number };
+  initialQuery: string;
+  initialStatus: FilterStatus;
+  initialLocale: "all" | "en" | "ar";
+}) {
   const router = useRouter();
-  const [enquiries, setEnquiries] = useState<EnquiryRecord[]>(initialEnquiries);
-  const [filter, setFilter] = useState<FilterStatus>("all");
+  const { updateParams } = useServerTableNav();
+  const [searchInput, setSearchInput] = useState(initialQuery);
   const { toast, notify } = useAdminToast();
 
-  const visible =
-    filter === "all" ? enquiries : enquiries.filter((q) => q.status === filter);
+  useEffect(() => {
+    setSearchInput(initialQuery);
+  }, [initialQuery]);
 
   async function updateStatus(id: number, status: "new" | "contacted" | "archived") {
     const res = await fetch("/api/admin/enquiries", {
@@ -22,9 +36,7 @@ export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: Enqui
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ id, status }),
     });
-    const json = (await res.json()) as { enquiries?: EnquiryRecord[] };
-    if (res.ok && json.enquiries) {
-      setEnquiries(json.enquiries);
+    if (res.ok) {
       notify("Enquiry status updated");
       router.refresh();
     }
@@ -33,18 +45,21 @@ export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: Enqui
   async function remove(id: number) {
     if (!confirm("Delete this enquiry permanently?")) return;
     const res = await fetch(`/api/admin/enquiries?id=${id}`, { method: "DELETE" });
-    const json = (await res.json()) as { enquiries?: EnquiryRecord[] };
-    if (res.ok && json.enquiries) {
-      setEnquiries(json.enquiries);
+    if (res.ok) {
       notify("Enquiry deleted");
       router.refresh();
     }
   }
 
+  function handleSearch(e: FormEvent) {
+    e.preventDefault();
+    updateParams({ q: searchInput.trim() || null });
+  }
+
   return (
     <>
       <div className="adm-top">
-        <h2>Client Enquiries ({visible.length})</h2>
+        <h2>Client Enquiries ({counts.all})</h2>
         <button className="adm-btn adm-btn--ghost" onClick={() => router.refresh()}>
           Refresh
         </button>
@@ -54,20 +69,50 @@ export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: Enqui
         {(["all", "new", "contacted", "archived"] as FilterStatus[]).map((st) => (
           <button
             key={st}
-            className={filter === st ? "on" : ""}
-            onClick={() => setFilter(st)}
+            className={initialStatus === st ? "on" : ""}
+            onClick={() => updateParams({ status: st })}
           >
-            {st.charAt(0).toUpperCase() + st.slice(1)} (
-            {st === "all"
-              ? enquiries.length
-              : enquiries.filter((q) => q.status === st).length}
-            )
+            {st.charAt(0).toUpperCase() + st.slice(1)} ({counts[st]})
           </button>
         ))}
       </div>
 
       <div className="adm-card">
-        {visible.length === 0 ? (
+        <div className="adm-filterbar">
+          <form className="adm-filterbar__form" onSubmit={handleSearch}>
+            <input
+              type="search"
+              placeholder="Search name, email, phone, service, or details…"
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
+            />
+            <select
+              value={initialLocale}
+              onChange={(e) => updateParams({ locale: e.target.value })}
+            >
+              <option value="all">All Languages</option>
+              <option value="en">English (EN)</option>
+              <option value="ar">Arabic (AR)</option>
+            </select>
+            <button type="submit" className="adm-btn adm-btn--ghost">
+              Search
+            </button>
+            {(initialQuery || initialStatus !== "all" || initialLocale !== "all") && (
+              <button
+                type="button"
+                className="adm-btn adm-btn--ghost"
+                onClick={() => {
+                  setSearchInput("");
+                  updateParams({ q: null, status: null, locale: null });
+                }}
+              >
+                Reset
+              </button>
+            )}
+          </form>
+        </div>
+
+        {paginated.items.length === 0 ? (
           <p style={{ color: "#555b61", margin: 0 }}>No enquiries match this filter.</p>
         ) : (
           <table className="adm-table">
@@ -81,7 +126,7 @@ export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: Enqui
               </tr>
             </thead>
             <tbody>
-              {visible.map((q) => (
+              {paginated.items.map((q) => (
                 <tr key={q.id}>
                   <td>
                     <strong>{q.fullName}</strong>
@@ -134,6 +179,13 @@ export function EnquiriesManager({ initialEnquiries }: { initialEnquiries: Enqui
             </tbody>
           </table>
         )}
+
+        <AdminPagination
+          total={paginated.total}
+          page={paginated.page}
+          pageSize={paginated.pageSize}
+          totalPages={paginated.totalPages}
+        />
       </div>
 
       {toast && (
