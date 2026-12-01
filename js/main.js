@@ -1,4 +1,4 @@
-/* ALCOVE — page script
+/* Modern Pillar — page script
    Lenis smooth scroll drives three things every frame:
    1. the hero: scroll progress p (0..1) through a tall pinned section feeds the Three.js scene
       and the copy around it (headline, phase caption, rail);
@@ -42,16 +42,16 @@ const heroEl = $("#hero");
 const heroA = $("#heroA"), heroB = $("#heroB"), heroCap = $("#heroCap"), heroCue = $("#heroCue");
 const veil = $(".hero__veil"), railFill = $("#heroRailFill"), railItems = $$(".hero__rail li");
 const CAPS = [
-  ["The shell", "Every project starts as a white model on our table: the walls as they stand today, and nothing else."],
-  ["Space plan", "Then the plan. Every piece of furniture is drawn to the centimetre before a single wall comes down."],
-  ["Materials", "Stone, timber, plaster and cloth, chosen by hand and placed where the light will find them."],
-  ["Light", "Lamps go in last. We light a home for the evening, because that is when you live in it."],
+  ["Engineering Consultancy", "We study project requirements, evaluate practical solutions, and guide planning and design from day one."],
+  ["General Contracting", "Structured construction execution aligned with your scope, agreed specifications, and close phase coordination."],
+  ["Finishing", "Carefully selected materials, harmonious details, and finishing tailored to your needs and budget."],
+  ["Interior Design", "Spaces that unite beauty and practicality through thoughtful layouts, textures, and color palettes."],
 ];
 let hero = null;
 try {
   hero = createHero($("#heroGl"), { reduce });
 } catch (err) {
-  console.warn("ALCOVE: WebGL unavailable, showing the still hero", err);
+  console.warn("Modern Pillar: WebGL unavailable, showing the still hero", err);
   heroEl.classList.add("nogl");
 }
 setLoad(0.35);

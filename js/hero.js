@@ -197,7 +197,7 @@ export function createHero(canvas, { reduce = false } = {}) {
       g.beginPath(); g.moveTo(ox - 40, oy); g.lineTo(ox - 40, oy + 10.4 * s); g.stroke();
       g.fillStyle = "rgba(52,52,60,.7)";
       g.font = "500 22px 'Inter Tight', Arial, sans-serif";
-      g.fillText("ALCOVE  —  SEA HOUSE  —  GA PLAN  1:50", ox + 10.2 * s, oy + 10.4 * s + 92);
+      g.fillText("MODERN PILLAR  —  GA PLAN  1:50", ox + 10.2 * s, oy + 10.4 * s + 92);
       g.font = "400 18px 'Inter Tight', Arial, sans-serif";
       g.fillText("16 000", ox + 7.6 * s, oy + 10.4 * s + 30);
       g.fillText("REV C  ·  14.11", 40, h - 40);
