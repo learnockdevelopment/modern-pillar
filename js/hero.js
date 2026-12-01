@@ -41,8 +41,8 @@ export function createHero(canvas, { reduce = false } = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const DAY = new THREE.Color("#e9e3d9");
-  const DUSK = new THREE.Color("#171411");
+  const DAY = new THREE.Color("#f3f2ee");
+  const DUSK = new THREE.Color("#1e2124");
   scene.background = DAY.clone();
   scene.fog = new THREE.Fog(DAY.clone(), 15, 34);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -208,8 +208,8 @@ export function createHero(canvas, { reduce = false } = {}) {
   // shared uniforms for the material sweep
   const U = {
     uEdge: { value: -14 },
-    uFoam: { value: new THREE.Color("#efebe3") },
-    uGlowCol: { value: new THREE.Color("#ffad5c") },
+    uFoam: { value: new THREE.Color("#f1f0ec") },
+    uGlowCol: { value: new THREE.Color("#f9cc04") },
     uGlowAmt: { value: 0 },
     uInv: { value: new THREE.Matrix4() },
   };
