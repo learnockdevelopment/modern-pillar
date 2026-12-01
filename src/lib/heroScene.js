@@ -4,8 +4,8 @@
    across every surface (a warm line passes over the model), then turns the lamps on at dusk.
    Everything is procedural: no models or textures are downloaded. */
 import * as THREE from "three";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -31,7 +31,10 @@ function rng(seed) {
   };
 }
 
-export function createHero(canvas, { reduce = false } = {}) {
+export function createHero(
+  canvas,
+  { reduce = false, rtl = false, dayColor = "#f3f2ee", duskColor = "#1e2124", glowColor = "#f9cc04" } = {}
+) {
   const R = rng(11);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -41,8 +44,8 @@ export function createHero(canvas, { reduce = false } = {}) {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
-  const DAY = new THREE.Color("#f3f2ee");
-  const DUSK = new THREE.Color("#1e2124");
+  const DAY = new THREE.Color(dayColor);
+  const DUSK = new THREE.Color(duskColor);
   scene.background = DAY.clone();
   scene.fog = new THREE.Fog(DAY.clone(), 15, 34);
   const pmrem = new THREE.PMREMGenerator(renderer);
@@ -209,7 +212,7 @@ export function createHero(canvas, { reduce = false } = {}) {
   const U = {
     uEdge: { value: -14 },
     uFoam: { value: new THREE.Color("#f1f0ec") },
-    uGlowCol: { value: new THREE.Color("#f9cc04") },
+    uGlowCol: { value: new THREE.Color(glowColor) },
     uGlowAmt: { value: 0 },
     uInv: { value: new THREE.Matrix4() },
   };
@@ -677,11 +680,12 @@ export function createHero(canvas, { reduce = false } = {}) {
   const tgt = new THREE.Vector3();
   const cam = { r: 8.6, pol: 0.98, az: 0.2 };
   const ptr = { x: 0, y: 0, sx: 0, sy: 0 };
+  const onPointerMove = (e) => {
+    ptr.x = (e.clientX / window.innerWidth) * 2 - 1;
+    ptr.y = (e.clientY / window.innerHeight) * 2 - 1;
+  };
   if (!reduce) {
-    window.addEventListener("pointermove", (e) => {
-      ptr.x = (e.clientX / window.innerWidth) * 2 - 1;
-      ptr.y = (e.clientY / window.innerHeight) * 2 - 1;
-    }, { passive: true });
+    window.addEventListener("pointermove", onPointerMove, { passive: true });
   }
 
   let W = 1, Hh = 1, aspect = 1;
@@ -770,8 +774,9 @@ export function createHero(canvas, { reduce = false } = {}) {
       tgt.z + r * Math.sin(cam.pol) * Math.cos(cam.az),
     );
     camera.lookAt(tgt);
-    // wide screens: the model sits right of the headline at first
-    camera.filmOffset = aspect > 1.15 ? lerp(-4.2, 0, rise) - lit * 4.1 : 0;
+    // wide screens: the model sits opposite the headline (right in LTR, left in RTL)
+    const side = rtl ? -1 : 1;
+    camera.filmOffset = aspect > 1.15 ? (lerp(-4.2, 0, rise) - lit * 4.1) * side : 0;
     // tall screens: the headline sits on top, so the model drops into the lower part of the frame
     if (aspect < 1) camera.setViewOffset(W, Hh, 0, -Hh * (lerp(0.2, 0.03, rise) + lit * 0.02), W, Hh);
     else if (camera.view) camera.clearViewOffset();
@@ -800,12 +805,21 @@ export function createHero(canvas, { reduce = false } = {}) {
   function pause() { running = false; cancelAnimationFrame(raf); }
 
   resize();
-  new ResizeObserver(resize).observe(canvas.parentElement);
+  const ro = new ResizeObserver(resize);
+  if (canvas.parentElement) ro.observe(canvas.parentElement);
   // compile everything up front so the first scroll does not hitch
   pieces.forEach((g) => (g.visible = true));
   renderer.compile(scene, camera);
   pieces.forEach((g) => (g.visible = false));
   render();
+
+  function destroy() {
+    pause();
+    ro.disconnect();
+    if (!reduce) window.removeEventListener("pointermove", onPointerMove);
+    pmrem.dispose();
+    renderer.dispose();
+  }
 
   return {
     set progress(v) { p = clamp(v, 0, 1); dirty = true; },
@@ -813,7 +827,7 @@ export function createHero(canvas, { reduce = false } = {}) {
     get introDone() { return introT >= 1; },
     intro() { armed = true; },
     phase(v = p) { return PHASES.findIndex((ph) => v >= ph.from && v < ph.to); },
-    render, play, pause, resize,
+    render, play, pause, resize, destroy,
     get dirty() { return dirty; },
   };
 }
