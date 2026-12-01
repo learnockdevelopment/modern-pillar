@@ -2,9 +2,13 @@ import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import { SITE_CONTENT, type Locale } from "@/content/siteContent";
 
+const SCHEMA_VERSION = 2;
+
 declare global {
   // eslint-disable-next-line no-var
   var __mpDbReadyPromise: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __mpDbReadyVersion: number | undefined;
 }
 
 export const DEFAULT_THEME = {
@@ -329,9 +333,11 @@ async function initSchemaAndSeed(): Promise<void> {
 }
 
 export function ensureDatabaseReady(): Promise<void> {
-  if (!global.__mpDbReadyPromise) {
+  if (!global.__mpDbReadyPromise || global.__mpDbReadyVersion !== SCHEMA_VERSION) {
+    global.__mpDbReadyVersion = SCHEMA_VERSION;
     global.__mpDbReadyPromise = initSchemaAndSeed().catch((err) => {
       global.__mpDbReadyPromise = undefined;
+      global.__mpDbReadyVersion = undefined;
       throw err;
     });
   }
