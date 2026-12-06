@@ -1059,9 +1059,6 @@ export function ModernPillarPage({ content, settings }: Props) {
 
       <footer className="foot" data-tone="dark">
         <div className="wrap">
-          <p className="foot__word" aria-hidden="true">
-            {settings.brandName}
-          </p>
           <div className="foot__row">
             <p className="foot__tagline">{content.footer.tagline}</p>
             <nav aria-label={content.footer.navAria}>

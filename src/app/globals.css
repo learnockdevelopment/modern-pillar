@@ -1672,18 +1672,8 @@ button {
 .foot {
   background: var(--night);
   color: var(--cream);
-  padding: 40px 0 34px;
+  padding: 28px 0;
   overflow: hidden;
-}
-
-.foot__word {
-  font: 300 clamp(48px, 16vw, 240px)/.88 var(--font-brand, var(--serif));
-  letter-spacing: .06em;
-  padding-left: .06em;
-  margin: 0 0 40px;
-  text-align: center;
-  color: var(--gold);
-  font-variation-settings: "opsz" 144;
 }
 
 .foot__row {
@@ -1692,8 +1682,6 @@ button {
   align-items: center;
   gap: 24px;
   flex-wrap: wrap;
-  padding-top: 22px;
-  border-top: 1px solid rgba(245, 244, 240, .14);
   color: rgba(245, 244, 240, .68);
   font-size: 14px;
 }

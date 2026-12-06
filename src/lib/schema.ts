@@ -2,7 +2,7 @@ import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import { SITE_CONTENT, type Locale } from "@/content/siteContent";
 
-const SCHEMA_VERSION = 6;
+const SCHEMA_VERSION = 7;
 
 export const DEFAULT_LOGO_MARK_SIZE = 30;
 
@@ -328,6 +328,33 @@ async function initSchemaAndSeed(): Promise<void> {
           "UPDATE site_sections SET content_json = ? WHERE locale = 'en' AND section_key = 'nav'",
           [JSON.stringify(parsed)]
         );
+      }
+    } catch {
+      // ignore invalid JSON
+    }
+  }
+
+  // Remove language switcher link from footer links in existing DB rows
+  const footerRows = await dbQuery<RowDataPacket[]>(
+    "SELECT locale, content_json FROM site_sections WHERE section_key = 'footer'"
+  );
+  for (const row of footerRows) {
+    if (!row.content_json) continue;
+    try {
+      const parsed = JSON.parse(String(row.content_json)) as {
+        links?: Array<{ href?: string; lang?: string; label?: string }>;
+      };
+      if (Array.isArray(parsed.links)) {
+        const filtered = parsed.links.filter(
+          (l) => l.href !== "/ar" && !(l.href === "/" && l.lang === "en")
+        );
+        if (filtered.length !== parsed.links.length) {
+          parsed.links = filtered;
+          await dbExecute(
+            "UPDATE site_sections SET content_json = ? WHERE locale = ? AND section_key = 'footer'",
+            [JSON.stringify(parsed), String(row.locale)]
+          );
+        }
       }
     } catch {
       // ignore invalid JSON
