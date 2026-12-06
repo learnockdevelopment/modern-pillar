@@ -7,28 +7,345 @@
 }
 .adm-body * { box-sizing: border-box; }
 .adm-auth {
+  position: relative;
   min-height: 100vh;
-  display: grid;
-  place-items: center;
-  background: #1e2124;
-  padding: 24px;
+  min-height: 100svh;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background: var(--auth-bg, #f3f2ee);
+  color: var(--auth-ink, #2a2e32);
+  padding: clamp(16px, 3vw, 34px) clamp(18px, 4vw, 56px);
+  transition: background .7s ease, color .5s ease;
 }
-.adm-auth__card {
-  width: min(440px, 100%);
-  background: #faf9f6;
-  border-radius: 18px;
-  padding: 32px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .35);
+.adm-auth.is-dusk {
+  background: var(--auth-night, #1e2124);
 }
-.adm-auth__head {
+.adm-auth.is-nogl {
+  background: var(--auth-night, #1e2124) var(--auth-studio-bg) 70% 50% / cover;
+}
+.adm-auth__gl {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+  z-index: 0;
+}
+.adm-auth.is-nogl .adm-auth__gl {
+  display: none;
+}
+.adm-auth__veil {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  background: linear-gradient(
+    90deg,
+    rgba(243, 242, 238, .9) 0%,
+    rgba(243, 242, 238, .55) 36%,
+    rgba(243, 242, 238, .08) 66%
+  );
+  transition: background .7s ease;
+}
+.adm-auth.is-dusk .adm-auth__veil,
+.adm-auth.is-nogl .adm-auth__veil {
+  background: linear-gradient(
+    90deg,
+    rgba(30, 33, 36, .82) 0%,
+    rgba(30, 33, 36, .45) 42%,
+    rgba(30, 33, 36, .12) 72%
+  );
+}
+.adm-auth__topbar {
+  position: relative;
+  z-index: 3;
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 18px;
+  justify-content: space-between;
+  gap: 16px;
 }
-.adm-auth__head img { width: 34px; height: 34px; object-fit: contain; }
-.adm-auth__head h1 { margin: 0; font-size: 20px; font-weight: 600; }
-.adm-auth__sub { margin: 0 0 22px; color: #555b61; font-size: 14px; line-height: 1.5; }
+.adm-auth__brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-decoration: none;
+  color: var(--auth-ink, #2a2e32);
+  transition: color .5s ease;
+}
+.adm-auth.is-dusk .adm-auth__brand,
+.adm-auth.is-nogl .adm-auth__brand {
+  color: var(--auth-cream, #f5f4f0);
+}
+.adm-auth__brand img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+}
+.adm-auth__brandword {
+  font-family: var(--font-brand, "Fraunces", Georgia, serif);
+  font-size: 18px;
+  font-weight: 450;
+  letter-spacing: .22em;
+}
+.adm-auth__brandsub {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  opacity: .68;
+  padding-left: 12px;
+  border-left: 1px solid currentColor;
+}
+.adm-auth__back {
+  display: inline-flex;
+  align-items: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 999px;
+  border: 1px solid rgba(42, 46, 50, .25);
+  background: rgba(250, 249, 246, .65);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  color: var(--auth-ink, #2a2e32);
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: all .25s ease;
+}
+.adm-auth__back:hover {
+  border-color: var(--auth-gold-deep, #f2b807);
+  background: rgba(249, 204, 4, .2);
+}
+.adm-auth.is-dusk .adm-auth__back,
+.adm-auth.is-nogl .adm-auth__back {
+  color: var(--auth-cream, #f5f4f0);
+  border-color: rgba(245, 244, 240, .28);
+  background: rgba(30, 33, 36, .55);
+}
+.adm-auth__stage {
+  position: relative;
+  z-index: 3;
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 440px) 1fr;
+  align-items: end;
+  gap: 32px;
+  padding: 28px 0 8px;
+}
+.adm-auth__card {
+  align-self: center;
+  width: 100%;
+  background: rgba(250, 249, 246, .88);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border: 1px solid rgba(42, 46, 50, .14);
+  border-top: 3px solid var(--auth-gold, #f9cc04);
+  border-radius: 20px;
+  padding: clamp(24px, 3vw, 34px);
+  box-shadow: 0 32px 72px -24px rgba(30, 33, 36, .35);
+}
+.adm-auth__eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 14px;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--auth-ink2, #555b61);
+  font-weight: 500;
+}
+.adm-auth__eyebrow .dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--auth-gold-deep, #f2b807);
+  box-shadow: 0 0 0 4px rgba(242, 184, 7, .24);
+}
+.adm-auth__title {
+  margin: 0 0 10px;
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 340;
+  font-size: clamp(32px, 3.2vw, 44px);
+  line-height: 1.02;
+  letter-spacing: -.025em;
+  color: var(--auth-ink, #2a2e32);
+}
+.adm-auth__title em {
+  font-style: italic;
+  color: var(--auth-gold-ink, #b88600);
+  font-weight: 300;
+}
+.adm-auth__sub {
+  margin: 0 0 22px;
+  color: var(--auth-ink2, #555b61);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.adm-passwrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.adm-passwrap input {
+  padding-right: 60px;
+}
+.adm-passbtn {
+  position: absolute;
+  right: 8px;
+  border: 0;
+  background: rgba(42, 46, 50, .07);
+  color: #555b61;
+  border-radius: 7px;
+  padding: 5px 9px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.adm-passbtn:hover {
+  background: rgba(249, 204, 4, .28);
+  color: #1e2124;
+}
+.adm-auth__submit {
+  width: 100%;
+  margin-top: 8px;
+  height: 46px;
+  font-size: 14.5px;
+}
+.adm-auth__hud {
+  justify-self: end;
+  display: grid;
+  justify-items: end;
+  gap: 18px;
+  width: min(460px, 100%);
+}
+.adm-auth__cap {
+  width: min(330px, 100%);
+  display: grid;
+  gap: 5px;
+  padding: 15px 18px 17px;
+  border-radius: 16px;
+  border: 1px solid rgba(42, 46, 50, .12);
+  background: rgba(250, 249, 246, .74);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  transition: background .6s, color .6s, border-color .6s;
+}
+.adm-auth.is-dusk .adm-auth__cap {
+  background: rgba(30, 33, 36, .66);
+  color: var(--auth-cream, #f5f4f0);
+  border-color: rgba(245, 244, 240, .14);
+}
+.adm-auth__capnum {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 11px;
+  letter-spacing: .08em;
+  color: var(--auth-gold-ink, #b88600);
+}
+.adm-auth.is-dusk .adm-auth__capnum {
+  color: var(--auth-gold, #f9cc04);
+}
+.adm-auth__captitle {
+  font-family: "Fraunces", Georgia, serif;
+  font-size: 23px;
+  font-weight: 400;
+  line-height: 1.1;
+}
+.adm-auth__captext {
+  font-size: 13.5px;
+  color: var(--auth-ink2, #555b61);
+}
+.adm-auth.is-dusk .adm-auth__captext {
+  color: rgba(245, 244, 240, .74);
+}
+.adm-auth__rail {
+  width: 100%;
+  color: var(--auth-ink, #2a2e32);
+  transition: color .6s;
+}
+.adm-auth.is-dusk .adm-auth__rail {
+  color: var(--auth-cream, #f5f4f0);
+}
+.adm-auth__railtrack {
+  height: 2px;
+  background: rgba(42, 46, 50, .18);
+  margin-bottom: 10px;
+}
+.adm-auth.is-dusk .adm-auth__railtrack {
+  background: rgba(245, 244, 240, .22);
+}
+.adm-auth__railtrack span {
+  display: block;
+  height: 2px;
+  width: 4%;
+  background: var(--auth-gold-deep, #f2b807);
+}
+.adm-auth.is-dusk .adm-auth__railtrack span {
+  background: var(--auth-gold, #f9cc04);
+}
+.adm-auth__rail ol {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: 10.5px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.adm-auth__rail li {
+  opacity: .48;
+  transition: opacity .3s;
+}
+.adm-auth__rail li.on {
+  opacity: 1;
+}
+.adm-auth__rail li button {
+  all: unset;
+  cursor: pointer;
+}
+.adm-auth__rail li button:hover {
+  color: var(--auth-gold-deep, #f2b807);
+}
+@media (max-width: 920px) {
+  .adm-auth__stage {
+    grid-template-columns: 1fr;
+    align-items: center;
+  }
+  .adm-auth__card {
+    max-width: 440px;
+    margin: 0 auto;
+  }
+  .adm-auth__hud {
+    display: none;
+  }
+  .adm-auth__brandsub {
+    display: none;
+  }
+  .adm-auth__veil {
+    background: linear-gradient(
+      180deg,
+      rgba(243, 242, 238, .86) 0%,
+      rgba(243, 242, 238, .72) 55%,
+      rgba(243, 242, 238, .45) 100%
+    );
+  }
+  .adm-auth.is-dusk .adm-auth__veil,
+  .adm-auth.is-nogl .adm-auth__veil {
+    background: linear-gradient(
+      180deg,
+      rgba(30, 33, 36, .78) 0%,
+      rgba(30, 33, 36, .66) 55%,
+      rgba(30, 33, 36, .5) 100%
+    );
+  }
+}
 .adm-shell {
   display: grid;
   grid-template-columns: 250px 1fr;
