@@ -1,3 +1,4 @@
+import crypto from "crypto";
 import nodemailer from "nodemailer";
 import type { ThemeTokens } from "./cms";
 import { DEFAULT_THEME } from "./schema";
@@ -50,7 +51,7 @@ export async function sendEnquiryNotification(input: {
   const baseUrl = (
     input.appUrl ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://modern-pillars.vercel.app"
+    "https://www.modernpillar.net"
   ).replace(/\/$/, "");
   const adminUrl = `${baseUrl}/admin/enquiries`;
   const logoSrc = resolveAbsoluteAssetUrl(input.logoMarkUrl || "/media/logo-mark.png", baseUrl);
@@ -269,10 +270,14 @@ export async function sendEnquiryNotification(input: {
     `Take action in Admin: ${adminUrl}`,
   ].join("\n");
 
+  const senderDomain = user.includes("@") ? user.split("@")[1] : "modernpillar.net";
+  const messageId = `<enquiry-${input.enquiryId || "new"}-${crypto.randomUUID()}@${senderDomain}>`;
+
   await transporter.sendMail({
-    from: `"${brand} Website" <${user}>`,
+    from: `"${brand}" <${user}>`,
     to: input.to,
     replyTo: input.email,
+    messageId,
     subject: `New Enquiry: ${input.fullName} — ${input.service || brand}`,
     text,
     html,

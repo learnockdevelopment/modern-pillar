@@ -63,7 +63,9 @@ export async function POST(req: NextRequest) {
       const settings = await getSiteSettings();
       const to = settings.contact.notifyEmail || process.env.SMTP_USER || "";
       if (to) {
-        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
+        const appUrl = (
+          process.env.NEXT_PUBLIC_APP_URL || "https://www.modernpillar.net"
+        ).replace(/\/$/, "");
         await sendEnquiryNotification({
           to,
           enquiryId: id,
