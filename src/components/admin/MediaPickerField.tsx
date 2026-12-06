@@ -4,18 +4,20 @@ import { useCallback, useEffect, useState } from "react";
 import type { MediaAssetRecord } from "@/lib/cms";
 import { formatBytes, uploadImageViaApi } from "./adminClient";
 import { AdminPagination } from "./AdminPagination";
+import { InfoTip } from "./InfoTip";
 
 const FOLDERS = ["all", "branding", "projects", "studio", "materials", "general"] as const;
 
 interface Props {
   label: string;
+  hint?: string;
   value: string;
   folder: "branding" | "projects" | "studio" | "materials" | "general";
   onChange: (url: string) => void;
   onNotify?: (msg: string, err?: boolean) => void;
 }
 
-export function MediaPickerField({ label, value, folder, onChange, onNotify }: Props) {
+export function MediaPickerField({ label, hint, value, folder, onChange, onNotify }: Props) {
   const [open, setOpen] = useState(false);
   const [assets, setAssets] = useState<MediaAssetRecord[]>([]);
   const [loading, setLoading] = useState(false);
@@ -30,7 +32,7 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
   const loadAssets = useCallback(async (fld: string, q: string, pg: number, ps: number) => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
+      const params = new URLSearchParams({ kind: "image" });
       if (fld !== "all") params.set("folder", fld);
       if (q.trim()) params.set("q", q.trim());
       params.set("page", String(pg));
@@ -81,7 +83,10 @@ export function MediaPickerField({ label, value, folder, onChange, onNotify }: P
 
   return (
     <div className="adm-field">
-      <label>{label}</label>
+      <label>
+        <span>{label}</span>
+        {hint && <InfoTip text={hint} label={label} />}
+      </label>
       <div className="adm-imgrow">
         <img className="adm-thumb" src={value || "/media/logo-mark.png"} alt="" />
         <input value={value} onChange={(e) => onChange(e.target.value)} placeholder="/media/... or https://..." />

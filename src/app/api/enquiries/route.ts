@@ -58,13 +58,15 @@ export async function POST(req: NextRequest) {
       ipHash: hashIp(ip),
     });
 
-    // Fire-and-forget SMTP notification so user never waits on mail timeouts
-    getSiteSettings()
-      .then((settings) => {
-        const to = settings.contact.notifyEmail || process.env.SMTP_USER || "";
-        if (!to) return;
-        return sendEnquiryNotification({
+    // Send SMTP notification cleanly before returning (with error guard so saved enquiry still succeeds)
+    try {
+      const settings = await getSiteSettings();
+      const to = settings.contact.notifyEmail || process.env.SMTP_USER || "";
+      if (to) {
+        const appUrl = (process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin).replace(/\/$/, "");
+        await sendEnquiryNotification({
           to,
+          enquiryId: id,
           fullName,
           phone,
           email,
@@ -72,11 +74,15 @@ export async function POST(req: NextRequest) {
           scopes,
           details,
           locale,
+          brandName: settings.brandName,
+          logoMarkUrl: settings.logoMarkUrl,
+          appUrl,
+          theme: settings.theme,
         });
-      })
-      .catch((mailErr) => {
-        console.warn("Enquiry email notification skipped:", mailErr?.message || mailErr);
-      });
+      }
+    } catch (mailErr) {
+      console.warn("Enquiry email notification skipped:", mailErr instanceof Error ? mailErr.message : mailErr);
+    }
 
     return NextResponse.json({ ok: true, id });
   } catch (err) {

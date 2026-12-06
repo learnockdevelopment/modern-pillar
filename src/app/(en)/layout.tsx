@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import "../globals.css";
 import { getDynamicSiteData } from "@/lib/cms";
+import { buildCustomFontCss } from "@/lib/fonts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export const viewport: Viewport = {
 export default async function EnglishLayout({ children }: { children: ReactNode }) {
   const { settings } = await getDynamicSiteData("en");
   const t = settings.theme;
+  const customFontCss = buildCustomFontCss(settings.fonts);
   const themeVars = {
     "--bg": t.bg,
     "--bg-2": t.bg2,
@@ -44,6 +46,7 @@ export default async function EnglishLayout({ children }: { children: ReactNode 
     "--brass": t.gold,
     "--night": t.night,
     "--cream": t.cream,
+    "--logo-mark-size": `${settings.logoMarkSize}px`,
   } as CSSProperties;
 
   return (
@@ -55,6 +58,9 @@ export default async function EnglishLayout({ children }: { children: ReactNode 
           href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..600;1,9..144,300..500&family=Inter+Tight:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap"
           rel="stylesheet"
         />
+        {customFontCss && (
+          <style id="mp-custom-fonts" dangerouslySetInnerHTML={{ __html: customFontCss }} />
+        )}
       </head>
       <body>{children}</body>
     </html>

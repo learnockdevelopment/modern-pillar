@@ -2,22 +2,33 @@ import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import {
   DEFAULT_CONTACT_DETAILS,
+  DEFAULT_FONTS,
+  DEFAULT_LOGO_MARK_SIZE,
   DEFAULT_THEME,
   ensureDatabaseReady,
 } from "./schema";
-import { SITE_CONTENT, type Locale, type RoomNote, type SiteContent } from "@/content/siteContent";
+import {
+  normalizeHeroAnimation,
+  SITE_CONTENT,
+  type Locale,
+  type RoomNote,
+  type SiteContent,
+} from "@/content/siteContent";
 
 export type ThemeTokens = typeof DEFAULT_THEME;
 export type ContactSettings = typeof DEFAULT_CONTACT_DETAILS;
+export type FontSettings = typeof DEFAULT_FONTS;
 
 export interface SiteSettingsRecord {
   brandName: string;
   logoUrl: string;
   logoMarkUrl: string;
+  logoMarkSize: number;
   studioImageUrl: string;
   materialsImageUrl: string;
   theme: ThemeTokens;
   contact: ContactSettings;
+  fonts: FontSettings;
 }
 
 export interface ProjectRecord {
@@ -133,7 +144,7 @@ function safeParse<T>(raw: string | null | undefined, fallback: T): T {
 export async function getSiteSettings(): Promise<SiteSettingsRecord> {
   await ensureDatabaseReady();
   const rows = await dbQuery<RowDataPacket[]>(
-    `SELECT brand_name, logo_url, logo_mark_url, studio_image_url, materials_image_url, theme_json, contact_json
+    `SELECT brand_name, logo_url, logo_mark_url, logo_mark_size, studio_image_url, materials_image_url, theme_json, contact_json, fonts_json
      FROM site_settings WHERE id = 1 LIMIT 1`
   );
   const row = rows[0];
@@ -142,16 +153,23 @@ export async function getSiteSettings(): Promise<SiteSettingsRecord> {
       brandName: "MODERN PILLAR",
       logoUrl: "/media/logo.png",
       logoMarkUrl: "/media/logo-mark.png",
+      logoMarkSize: DEFAULT_LOGO_MARK_SIZE,
       studioImageUrl: "/media/studio/studio.webp",
       materialsImageUrl: "/media/studio/materials.webp",
       theme: DEFAULT_THEME,
       contact: DEFAULT_CONTACT_DETAILS,
+      fonts: DEFAULT_FONTS,
     };
   }
+  const parsedSize = Number(row.logo_mark_size);
+  const logoMarkSize = Number.isFinite(parsedSize)
+    ? Math.max(16, Math.min(192, Math.round(parsedSize)))
+    : DEFAULT_LOGO_MARK_SIZE;
   return {
     brandName: String(row.brand_name || "MODERN PILLAR"),
     logoUrl: String(row.logo_url || "/media/logo.png"),
     logoMarkUrl: String(row.logo_mark_url || "/media/logo-mark.png"),
+    logoMarkSize,
     studioImageUrl: String(row.studio_image_url || "/media/studio/studio.webp"),
     materialsImageUrl: String(row.materials_image_url || "/media/studio/materials.webp"),
     theme: { ...DEFAULT_THEME, ...safeParse<Partial<ThemeTokens>>(row.theme_json, {}) },
@@ -159,24 +177,34 @@ export async function getSiteSettings(): Promise<SiteSettingsRecord> {
       ...DEFAULT_CONTACT_DETAILS,
       ...safeParse<Partial<ContactSettings>>(row.contact_json, {}),
     },
+    fonts: {
+      ...DEFAULT_FONTS,
+      ...safeParse<Partial<FontSettings>>(row.fonts_json, {}),
+    },
   };
 }
 
 export async function updateSiteSettings(input: SiteSettingsRecord): Promise<void> {
   await ensureDatabaseReady();
+  const logoMarkSize = Math.max(
+    16,
+    Math.min(192, Math.round(Number(input.logoMarkSize) || DEFAULT_LOGO_MARK_SIZE))
+  );
   await dbExecute(
     `UPDATE site_settings
-     SET brand_name = ?, logo_url = ?, logo_mark_url = ?, studio_image_url = ?,
-         materials_image_url = ?, theme_json = ?, contact_json = ?
+     SET brand_name = ?, logo_url = ?, logo_mark_url = ?, logo_mark_size = ?, studio_image_url = ?,
+         materials_image_url = ?, theme_json = ?, contact_json = ?, fonts_json = ?
      WHERE id = 1`,
     [
       input.brandName.slice(0, 120),
       input.logoUrl.slice(0, 512),
       input.logoMarkUrl.slice(0, 512),
+      logoMarkSize,
       input.studioImageUrl.slice(0, 512),
       input.materialsImageUrl.slice(0, 512),
       JSON.stringify(input.theme),
       JSON.stringify(input.contact),
+      JSON.stringify(input.fonts),
     ]
   );
 }
@@ -616,6 +644,7 @@ function mapMediaRow(r: RowDataPacket): MediaAssetRecord {
 
 export async function getMediaAssetsPaginated(opts: {
   folder?: string;
+  kind?: "image" | "font" | "all";
   q?: string;
   page?: number;
   pageSize?: number;
@@ -629,6 +658,11 @@ export async function getMediaAssetsPaginated(opts: {
   if (opts.folder && opts.folder !== "all") {
     clauses.push("folder = ?");
     params.push(opts.folder);
+  }
+  if (opts.kind === "image") {
+    clauses.push("mime_type LIKE 'image/%'");
+  } else if (opts.kind === "font") {
+    clauses.push("mime_type LIKE 'font/%'");
   }
   if (opts.q && opts.q.trim()) {
     const like = `%${opts.q.trim()}%`;
@@ -811,7 +845,12 @@ export async function getDynamicSiteData(locale: Locale): Promise<DynamicSitePay
 
   const meta = { ...base.meta, ...(sections.meta as Partial<SiteContent["meta"]> | undefined) };
   const navSec = (sections.nav as (Partial<SiteContent["nav"]> & { loaderText?: string }) | undefined) || {};
-  const hero = { ...base.hero, ...(sections.hero as Partial<SiteContent["hero"]> | undefined) };
+  const rawHero = (sections.hero as Partial<SiteContent["hero"]> | undefined) || {};
+  const hero: SiteContent["hero"] = {
+    ...base.hero,
+    ...rawHero,
+    animation: normalizeHeroAnimation(rawHero.animation),
+  };
   const about = { ...base.about, ...(sections.about as Partial<SiteContent["about"]> | undefined) };
   const workHead = (sections.work_header as Partial<SiteContent["work"]> | undefined) || {};
   const services = { ...base.services, ...(sections.services as Partial<SiteContent["services"]> | undefined) };

@@ -1,5 +1,5 @@
 import crypto from "crypto";
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
+import { DeleteObjectCommand, GetObjectCommand, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 
 const MAX_UPLOAD_BYTES = 10 * 1024 * 1024; // 10 MB
 
@@ -8,6 +8,7 @@ export const ALLOWED_MEDIA_FOLDERS = new Set([
   "projects",
   "studio",
   "materials",
+  "fonts",
   "general",
 ]);
 
@@ -61,7 +62,29 @@ function detectImageType(buf: Buffer): { ext: string; mime: string } | null {
   return null;
 }
 
-export async function validateAndHashImage(file: File): Promise<{
+function detectFontType(buf: Buffer): { ext: string; mime: string } | null {
+  if (buf.length < 4) return null;
+
+  const tag = buf.toString("ascii", 0, 4);
+  if (tag === "wOF2") return { ext: "woff2", mime: "font/woff2" };
+  if (tag === "wOFF") return { ext: "woff", mime: "font/woff" };
+  if (tag === "OTTO") return { ext: "otf", mime: "font/otf" };
+  if (
+    (buf[0] === 0x00 && buf[1] === 0x01 && buf[2] === 0x00 && buf[3] === 0x00) ||
+    tag === "true"
+  ) {
+    return { ext: "ttf", mime: "font/ttf" };
+  }
+
+  return null;
+}
+
+async function validateAndHashAsset(
+  file: File,
+  detect: (buf: Buffer) => { ext: string; mime: string } | null,
+  fallbackPrefix: string,
+  invalidMsg: string
+): Promise<{
   buffer: Buffer;
   ext: string;
   mime: string;
@@ -74,13 +97,13 @@ export async function validateAndHashImage(file: File): Promise<{
   }
 
   const buffer = Buffer.from(await file.arrayBuffer());
-  const detected = detectImageType(buffer);
+  const detected = detect(buffer);
   if (!detected) {
-    throw new Error("Only valid PNG, JPEG, or WebP images are allowed.");
+    throw new Error(invalidMsg);
   }
 
   const sha256 = crypto.createHash("sha256").update(buffer).digest("hex");
-  const originalName = (file.name || `image.${detected.ext}`)
+  const originalName = (file.name || `${fallbackPrefix}.${detected.ext}`)
     .replace(/[^\w.\-\u0600-\u06FF ]+/g, "_")
     .slice(0, 255);
 
@@ -92,6 +115,24 @@ export async function validateAndHashImage(file: File): Promise<{
     size: buffer.length,
     originalName,
   };
+}
+
+export async function validateAndHashImage(file: File) {
+  return validateAndHashAsset(
+    file,
+    detectImageType,
+    "image",
+    "Only valid PNG, JPEG, or WebP images are allowed."
+  );
+}
+
+export async function validateAndHashFont(file: File) {
+  return validateAndHashAsset(
+    file,
+    detectFontType,
+    "font",
+    "Only valid TTF, OTF, WOFF, or WOFF2 font files are allowed."
+  );
 }
 
 export async function putValidatedImageToR2(input: {
@@ -125,6 +166,25 @@ export async function putValidatedImageToR2(input: {
     url: `${publicBase}/${key}`,
     key,
   };
+}
+
+export async function getFromR2(key: string): Promise<{ body: Uint8Array; contentType?: string } | null> {
+  if (!key || !key.startsWith("modern-pillar/")) return null;
+  const bucket = process.env.R2_BUCKET_NAME;
+  if (!bucket) return null;
+  try {
+    const res = await getR2Client().send(
+      new GetObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      })
+    );
+    if (!res.Body) return null;
+    const body = await res.Body.transformToByteArray();
+    return { body, contentType: res.ContentType };
+  } catch {
+    return null;
+  }
 }
 
 export async function deleteFromR2(key: string): Promise<void> {

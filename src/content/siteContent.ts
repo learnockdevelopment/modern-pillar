@@ -47,6 +47,73 @@ export interface TierCard {
   main?: boolean;
 }
 
+export interface HeroAnimationConfig {
+  animationEnabled: boolean;
+  scrollHeightVh: number;
+  mobileScrollHeightVh: number;
+  step1EndPct: number;
+  step2EndPct: number;
+  step3EndPct: number;
+  duskRevealPct: number;
+  introDurationSec: number;
+  showPhaseCard: boolean;
+  showProgressRail: boolean;
+  showScrollCue: boolean;
+  bobEnabled: boolean;
+  pointerParallax: boolean;
+}
+
+export const DEFAULT_HERO_ANIMATION: HeroAnimationConfig = {
+  animationEnabled: true,
+  scrollHeightVh: 560,
+  mobileScrollHeightVh: 520,
+  step1EndPct: 30,
+  step2EndPct: 55,
+  step3EndPct: 80,
+  duskRevealPct: 90,
+  introDurationSec: 1.5,
+  showPhaseCard: true,
+  showProgressRail: true,
+  showScrollCue: true,
+  bobEnabled: true,
+  pointerParallax: true,
+};
+
+export function normalizeHeroAnimation(
+  raw?: Partial<HeroAnimationConfig> | null
+): HeroAnimationConfig {
+  const src = { ...DEFAULT_HERO_ANIMATION, ...(raw || {}) };
+  const clampNum = (v: unknown, min: number, max: number, fallback: number) => {
+    const n = Number(v);
+    return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
+  };
+  const step1EndPct = Math.round(clampNum(src.step1EndPct, 10, 60, 30));
+  const step2EndPct = Math.round(
+    clampNum(src.step2EndPct, step1EndPct + 8, 75, Math.max(step1EndPct + 8, 55))
+  );
+  const step3EndPct = Math.round(
+    clampNum(src.step3EndPct, step2EndPct + 8, 90, Math.max(step2EndPct + 8, 80))
+  );
+  const duskRevealPct = Math.round(
+    clampNum(src.duskRevealPct, step3EndPct + 2, 96, Math.max(step3EndPct + 2, 90))
+  );
+  return {
+    animationEnabled: src.animationEnabled !== false,
+    scrollHeightVh: Math.round(clampNum(src.scrollHeightVh, 160, 800, 560)),
+    mobileScrollHeightVh: Math.round(clampNum(src.mobileScrollHeightVh, 160, 800, 520)),
+    step1EndPct,
+    step2EndPct,
+    step3EndPct,
+    duskRevealPct,
+    introDurationSec: Number(clampNum(src.introDurationSec, 0.3, 3.0, 1.5).toFixed(1)),
+    showPhaseCard: src.showPhaseCard !== false,
+    showProgressRail: src.showProgressRail !== false,
+    showScrollCue: src.showScrollCue !== false,
+    bobEnabled: src.bobEnabled !== false,
+    pointerParallax: src.pointerParallax !== false,
+  };
+}
+
 export interface SiteContent {
   locale: Locale;
   dir: "ltr" | "rtl";
@@ -86,6 +153,7 @@ export interface SiteContent {
     caps: [string, string][];
     rail: string[];
     cue: string;
+    animation: HeroAnimationConfig;
   };
   about: {
     eyebrow: string;
@@ -195,7 +263,7 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       ],
       langHref: "/ar",
       langCode: "ar",
-      langLabel: "عربي",
+      langLabel: "AR",
       langAria: "النسخة العربية",
       cta: "Contact us",
     },
@@ -233,6 +301,7 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       ],
       rail: ["Consultancy", "Contracting", "Finishing", "Interiors"],
       cue: "Scroll to explore",
+      animation: DEFAULT_HERO_ANIMATION,
     },
     about: {
       eyebrow: "About us",
@@ -635,6 +704,7 @@ export const SITE_CONTENT: Record<Locale, SiteContent> = {
       ],
       rail: ["الاستشارات", "المقاولات", "التشطيبات", "التصميم"],
       cue: "مرّر للاستكشاف",
+      animation: DEFAULT_HERO_ANIMATION,
     },
     about: {
       eyebrow: "من نحن",

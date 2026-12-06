@@ -18,10 +18,12 @@ export async function GET(req: NextRequest) {
   }
 
   const folder = req.nextUrl.searchParams.get("folder") || "all";
+  const rawKind = req.nextUrl.searchParams.get("kind") || "all";
+  const kind = rawKind === "image" || rawKind === "font" ? rawKind : "all";
   const q = req.nextUrl.searchParams.get("q") || "";
   const page = Number(req.nextUrl.searchParams.get("page") || "1");
   const pageSize = Number(req.nextUrl.searchParams.get("pageSize") || "12");
-  const result = await getMediaAssetsPaginated({ folder, q, page, pageSize });
+  const result = await getMediaAssetsPaginated({ folder, kind, q, page, pageSize });
   return NextResponse.json({
     assets: result.items,
     pagination: {

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import Lenis from "lenis";
 import { createHero, type HeroController } from "@/lib/heroScene";
-import type { SiteContent } from "@/content/siteContent";
+import { normalizeHeroAnimation, type SiteContent } from "@/content/siteContent";
 import type { SiteSettingsRecord } from "@/lib/cms";
 import { VisitTracker } from "./VisitTracker";
 
@@ -35,6 +35,7 @@ export function ModernPillarPage({ content, settings }: Props) {
   const [badFields, setBadFields] = useState<{ name?: boolean; email?: boolean }>({});
 
   const isRtl = content.dir === "rtl";
+  const heroAnim = normalizeHeroAnimation(content.hero.animation);
   const statementWords = content.about.statement.trim().split(/\s+/);
   const currentSpot = content.materials.spots[activeSpot] ?? content.materials.spots[0];
 
@@ -82,7 +83,7 @@ export function ModernPillarPage({ content, settings }: Props) {
     const CAPS = content.hero.caps;
 
     let hero: HeroController | null = null;
-    if (heroGl) {
+    if (heroGl && heroAnim.animationEnabled) {
       try {
         hero = createHero(heroGl, {
           reduce,
@@ -90,17 +91,26 @@ export function ModernPillarPage({ content, settings }: Props) {
           dayColor: settings.theme.bg,
           duskColor: settings.theme.night,
           glowColor: settings.theme.gold,
+          animation: heroAnim,
         });
       } catch (err) {
         console.warn("Modern Pillar: WebGL unavailable, showing the still hero", err);
         heroEl?.classList.add("nogl");
       }
+    } else if (!heroAnim.animationEnabled) {
+      heroEl?.classList.add("nogl");
     }
     setLoad(0.35);
     let capIdx = -1;
 
+    const s1 = heroAnim.step1EndPct / 100;
+    const s2 = heroAnim.step2EndPct / 100;
+    const s3 = heroAnim.step3EndPct / 100;
+    const duskAt = heroAnim.duskRevealPct / 100;
+
     function heroFrame() {
       if (!heroEl) return { p: 0, dark: false };
+      if (!heroAnim.animationEnabled) return { p: 0, dark: false };
       const r = heroEl.getBoundingClientRect();
       const span = Math.max(1, r.height - vh);
       const p = clamp(-r.top / span);
@@ -110,7 +120,7 @@ export function ModernPillarPage({ content, settings }: Props) {
         if (inView) hero.play();
         else hero.pause();
       }
-      const a = range(p, 0.015, 0.085);
+      const a = range(p, 0.015, Math.max(0.03, Math.min(0.085, s1 * 0.35)));
       if (heroA) {
         heroA.style.opacity = String(1 - a);
         heroA.style.transform = small
@@ -118,26 +128,27 @@ export function ModernPillarPage({ content, settings }: Props) {
           : `translateY(calc(-46% - ${a * 40}px))`;
         heroA.style.visibility = a >= 1 ? "hidden" : "";
       }
-      if (veil) veil.style.opacity = String(1 - range(p, 0.02, 0.12));
+      if (veil) veil.style.opacity = String(1 - range(p, 0.02, Math.max(0.05, Math.min(0.12, s1 * 0.45))));
       if (heroCue) heroCue.style.opacity = String(1 - range(p, 0, 0.025));
-      const b = range(p, 0.9, 0.97);
+      const b = range(p, duskAt, Math.min(0.995, duskAt + 0.07));
       if (heroB) {
         heroB.style.opacity = String(b);
         heroB.style.transform = `translateY(${(1 - b) * 24}px)`;
         heroB.setAttribute("aria-hidden", b < 0.5 ? "true" : "false");
       }
-      heroEl.classList.toggle("dusk", p > 0.82);
+      const isDusk = p > s3 + 0.02;
+      heroEl.classList.toggle("dusk", isDusk);
       if (railFill) railFill.style.width = `${p * 100}%`;
-      const idx = p < 0.3 ? 0 : p < 0.55 ? 1 : p < 0.8 ? 2 : 3;
+      const idx = p < s1 ? 0 : p < s2 ? 1 : p < s3 ? 2 : 3;
       railItems.forEach((li, i) => li.classList.toggle("on", i <= idx));
-      heroCap?.classList.toggle("on", p > 0.05 && p < 0.995);
+      heroCap?.classList.toggle("on", heroAnim.showPhaseCard && p > 0.05 && p < 0.995);
       if (idx !== capIdx) {
         capIdx = idx;
         if (heroCapNum) heroCapNum.textContent = `0${idx + 1} / 04`;
         if (heroCapTitle) heroCapTitle.textContent = CAPS[idx][0];
         if (heroCapText) heroCapText.textContent = CAPS[idx][1];
       }
-      return { p, dark: p > 0.82 && r.top <= 40 && r.bottom > 40 };
+      return { p, dark: isDusk && r.top <= 40 && r.bottom > 40 };
     }
 
     /* ---------------- before/after rooms ---------------- */
@@ -565,10 +576,18 @@ export function ModernPillarPage({ content, settings }: Props) {
       <main id="top">
         {/* HERO */}
         <section
-          className="hero"
+          className={`hero${!heroAnim.animationEnabled ? " nogl" : ""}`}
           id="hero"
           data-tone="light"
           aria-label={content.hero.ariaLabel}
+          style={
+            heroAnim.animationEnabled
+              ? ({
+                  "--hero-h": `${heroAnim.scrollHeightVh}vh`,
+                  "--hero-h-sm": `${heroAnim.mobileScrollHeightVh}vh`,
+                } as CSSProperties)
+              : undefined
+          }
         >
           <div className="hero__stick">
             <canvas className="hero__gl" id="heroGl" aria-hidden="true" />
@@ -619,21 +638,25 @@ export function ModernPillarPage({ content, settings }: Props) {
               </span>
             </div>
 
-            <div className="hero__rail" aria-hidden="true">
-              <div className="hero__railtrack">
-                <span id="heroRailFill" />
+            {heroAnim.showProgressRail && (
+              <div className="hero__rail" aria-hidden="true">
+                <div className="hero__railtrack">
+                  <span id="heroRailFill" />
+                </div>
+                <ol>
+                  {content.hero.rail.map((item) => (
+                    <li key={item}>{item}</li>
+                  ))}
+                </ol>
               </div>
-              <ol>
-                {content.hero.rail.map((item) => (
-                  <li key={item}>{item}</li>
-                ))}
-              </ol>
-            </div>
+            )}
 
-            <div className="hero__cue mono" id="heroCue">
-              <span>{content.hero.cue}</span>
-              <i />
-            </div>
+            {heroAnim.showScrollCue && (
+              <div className="hero__cue mono" id="heroCue">
+                <span>{content.hero.cue}</span>
+                <i />
+              </div>
+            )}
           </div>
         </section>
 
@@ -1040,7 +1063,7 @@ export function ModernPillarPage({ content, settings }: Props) {
             {settings.brandName}
           </p>
           <div className="foot__row">
-            <p>{content.footer.tagline}</p>
+            <p className="foot__tagline">{content.footer.tagline}</p>
             <nav aria-label={content.footer.navAria}>
               {content.footer.links.map((link) => (
                 <a key={link.href} href={link.href} lang={link.lang}>

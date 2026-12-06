@@ -4,6 +4,7 @@ import { createMediaAsset, findMediaBySha256 } from "@/lib/cms";
 import {
   ALLOWED_MEDIA_FOLDERS,
   putValidatedImageToR2,
+  validateAndHashFont,
   validateAndHashImage,
 } from "@/lib/r2";
 import { verifySameOrigin } from "@/lib/security";
@@ -23,14 +24,25 @@ export async function POST(req: NextRequest) {
     const formData = await req.formData();
     const file = formData.get("file");
     const rawFolder = String(formData.get("folder") || "general");
-    const folder = ALLOWED_MEDIA_FOLDERS.has(rawFolder) ? rawFolder : "general";
+    const kind = String(formData.get("kind") || "");
+    const isFont = kind === "font" || rawFolder === "fonts";
+    const folder = isFont
+      ? "fonts"
+      : ALLOWED_MEDIA_FOLDERS.has(rawFolder)
+        ? rawFolder
+        : "general";
     const altText = String(formData.get("altText") || "").trim();
 
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "Image file is required" }, { status: 400 });
+      return NextResponse.json(
+        { error: isFont ? "Font file is required" : "Image file is required" },
+        { status: 400 }
+      );
     }
 
-    const validated = await validateAndHashImage(file);
+    const validated = isFont
+      ? await validateAndHashFont(file)
+      : await validateAndHashImage(file);
 
     // Deduplicate: if exact same file bytes were already uploaded, reuse existing asset!
     const existing = await findMediaBySha256(validated.sha256);

@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { CSSProperties, ReactNode } from "react";
 import "../globals.css";
 import { getDynamicSiteData } from "@/lib/cms";
+import { buildCustomFontCss } from "@/lib/fonts";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,7 @@ export const viewport: Viewport = {
 export default async function ArabicLayout({ children }: { children: ReactNode }) {
   const { settings } = await getDynamicSiteData("ar");
   const t = settings.theme;
+  const customFontCss = buildCustomFontCss(settings.fonts);
   const themeVars = {
     "--bg": t.bg,
     "--bg-2": t.bg2,
@@ -44,6 +46,7 @@ export default async function ArabicLayout({ children }: { children: ReactNode }
     "--brass": t.gold,
     "--night": t.night,
     "--cream": t.cream,
+    "--logo-mark-size": `${settings.logoMarkSize}px`,
   } as CSSProperties;
 
   return (
@@ -55,6 +58,9 @@ export default async function ArabicLayout({ children }: { children: ReactNode }
           href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;500;600;700&family=Fraunces:opsz,wght@9..144,300..500&display=swap"
           rel="stylesheet"
         />
+        {customFontCss && (
+          <style id="mp-custom-fonts" dangerouslySetInnerHTML={{ __html: customFontCss }} />
+        )}
       </head>
       <body>{children}</body>
     </html>

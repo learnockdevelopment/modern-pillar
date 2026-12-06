@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/auth";
-import { ALLOWED_SECTION_KEYS, updateSection } from "@/lib/cms";
+import { ALLOWED_SECTION_KEYS, getSectionsByLocale, updateSection } from "@/lib/cms";
+import { normalizeHeroAnimation, SITE_CONTENT } from "@/content/siteContent";
 import { verifySameOrigin } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
@@ -18,7 +19,8 @@ export async function PUT(req: NextRequest) {
     const body = (await req.json()) as {
       locale?: string;
       sectionKey?: string;
-      data?: unknown;
+      data?: Record<string, unknown>;
+      syncHeroAnimation?: boolean;
     };
 
     const locale = body.locale === "ar" ? "ar" : body.locale === "en" ? "en" : null;
@@ -31,7 +33,27 @@ export async function PUT(req: NextRequest) {
       return NextResponse.json({ error: "Section data must be an object" }, { status: 400 });
     }
 
-    await updateSection(locale, sectionKey, body.data);
+    let payload = body.data;
+    if (sectionKey === "hero") {
+      const normalizedAnim = normalizeHeroAnimation(
+        payload.animation as Parameters<typeof normalizeHeroAnimation>[0]
+      );
+      payload = { ...payload, animation: normalizedAnim };
+
+      if (body.syncHeroAnimation) {
+        const otherLocale = locale === "en" ? "ar" : "en";
+        const otherSections = await getSectionsByLocale(otherLocale);
+        const otherHero =
+          (otherSections.hero as Record<string, unknown> | undefined) ||
+          (SITE_CONTENT[otherLocale].hero as unknown as Record<string, unknown>);
+        await updateSection(otherLocale, "hero", {
+          ...otherHero,
+          animation: normalizedAnim,
+        });
+      }
+    }
+
+    await updateSection(locale, sectionKey, payload);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error("PUT /api/admin/sections error:", err);

@@ -1,3 +1,5 @@
+import type { HeroAnimationConfig } from "@/content/siteContent";
+
 export interface HeroPhase {
   id: string;
   from: number;
@@ -27,5 +29,6 @@ export function createHero(
     dayColor?: string;
     duskColor?: string;
     glowColor?: string;
+    animation?: Partial<HeroAnimationConfig>;
   }
 ): HeroController;

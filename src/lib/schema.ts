@@ -2,7 +2,9 @@ import type { RowDataPacket } from "mysql2/promise";
 import { dbExecute, dbQuery } from "./db";
 import { SITE_CONTENT, type Locale } from "@/content/siteContent";
 
-const SCHEMA_VERSION = 3;
+const SCHEMA_VERSION = 6;
+
+export const DEFAULT_LOGO_MARK_SIZE = 30;
 
 declare global {
   // eslint-disable-next-line no-var
@@ -38,6 +40,14 @@ export const DEFAULT_CONTACT_DETAILS = {
   notifyEmail: process.env.SMTP_USER || "",
 };
 
+export const DEFAULT_FONTS = {
+  brandFontUrl: "",
+  titleFontUrl: "",
+  subtitleFontUrl: "",
+  descriptionFontUrl: "",
+  bodyFontUrl: "",
+};
+
 async function initSchemaAndSeed(): Promise<void> {
   await dbExecute(`
     CREATE TABLE IF NOT EXISTS site_settings (
@@ -45,10 +55,12 @@ async function initSchemaAndSeed(): Promise<void> {
       brand_name VARCHAR(120) NOT NULL DEFAULT 'MODERN PILLAR',
       logo_url VARCHAR(512) NOT NULL DEFAULT '/media/logo.png',
       logo_mark_url VARCHAR(512) NOT NULL DEFAULT '/media/logo-mark.png',
+      logo_mark_size INT UNSIGNED NOT NULL DEFAULT 30,
       studio_image_url VARCHAR(512) NOT NULL DEFAULT '/media/studio/studio.webp',
       materials_image_url VARCHAR(512) NOT NULL DEFAULT '/media/studio/materials.webp',
       theme_json LONGTEXT NOT NULL,
       contact_json LONGTEXT NOT NULL,
+      fonts_json LONGTEXT NULL,
       updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
@@ -191,6 +203,28 @@ async function initSchemaAndSeed(): Promise<void> {
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
   `);
 
+  // Ensure fonts_json column exists on pre-existing site_settings tables
+  const fontCol = await dbQuery<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'site_settings' AND COLUMN_NAME = 'fonts_json'
+     LIMIT 1`
+  );
+  if (fontCol.length === 0) {
+    await dbExecute(`ALTER TABLE site_settings ADD COLUMN fonts_json LONGTEXT NULL`);
+  }
+
+  // Ensure logo_mark_size column exists on pre-existing site_settings tables
+  const logoSizeCol = await dbQuery<RowDataPacket[]>(
+    `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+     WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'site_settings' AND COLUMN_NAME = 'logo_mark_size'
+     LIMIT 1`
+  );
+  if (logoSizeCol.length === 0) {
+    await dbExecute(
+      `ALTER TABLE site_settings ADD COLUMN logo_mark_size INT UNSIGNED NOT NULL DEFAULT 30`
+    );
+  }
+
   // Seed site_settings if empty
   const settingsRows = await dbQuery<RowDataPacket[]>(
     "SELECT id FROM site_settings WHERE id = 1 LIMIT 1"
@@ -198,18 +232,39 @@ async function initSchemaAndSeed(): Promise<void> {
   if (settingsRows.length === 0) {
     await dbExecute(
       `INSERT INTO site_settings
-        (id, brand_name, logo_url, logo_mark_url, studio_image_url, materials_image_url, theme_json, contact_json)
-       VALUES (1, ?, ?, ?, ?, ?, ?, ?)`,
+        (id, brand_name, logo_url, logo_mark_url, logo_mark_size, studio_image_url, materials_image_url, theme_json, contact_json, fonts_json)
+       VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         "MODERN PILLAR",
         "/media/logo.png",
         "/media/logo-mark.png",
+        DEFAULT_LOGO_MARK_SIZE,
         "/media/studio/studio.webp",
         "/media/studio/materials.webp",
         JSON.stringify(DEFAULT_THEME),
         JSON.stringify(DEFAULT_CONTACT_DETAILS),
+        JSON.stringify(DEFAULT_FONTS),
       ]
     );
+  }
+
+  // Migrate old notifyEmail if still pointing to partnership@learnock.com
+  const contactRows = await dbQuery<RowDataPacket[]>(
+    "SELECT contact_json FROM site_settings WHERE id = 1 LIMIT 1"
+  );
+  if (contactRows[0]?.contact_json) {
+    try {
+      const parsed = JSON.parse(String(contactRows[0].contact_json)) as Record<string, unknown>;
+      const envMail = process.env.SMTP_USER || "info@modernpillar.net";
+      if (!parsed.notifyEmail || parsed.notifyEmail === "partnership@learnock.com") {
+        parsed.notifyEmail = envMail;
+        await dbExecute("UPDATE site_settings SET contact_json = ? WHERE id = 1", [
+          JSON.stringify(parsed),
+        ]);
+      }
+    } catch {
+      // ignore invalid JSON
+    }
   }
 
   // Seed site_sections per locale if missing
@@ -257,6 +312,25 @@ async function initSchemaAndSeed(): Promise<void> {
          VALUES (?, ?, ?)`,
         [locale, key, JSON.stringify(value)]
       );
+    }
+  }
+
+  // Migrate default EN navbar language switcher label from "عربي" to "AR"
+  const enNavRows = await dbQuery<RowDataPacket[]>(
+    "SELECT content_json FROM site_sections WHERE locale = 'en' AND section_key = 'nav' LIMIT 1"
+  );
+  if (enNavRows[0]?.content_json) {
+    try {
+      const parsed = JSON.parse(String(enNavRows[0].content_json)) as Record<string, unknown>;
+      if (parsed.langLabel === "عربي") {
+        parsed.langLabel = "AR";
+        await dbExecute(
+          "UPDATE site_sections SET content_json = ? WHERE locale = 'en' AND section_key = 'nav'",
+          [JSON.stringify(parsed)]
+        );
+      }
+    } catch {
+      // ignore invalid JSON
     }
   }
 

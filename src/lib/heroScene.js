@@ -33,8 +33,21 @@ function rng(seed) {
 
 export function createHero(
   canvas,
-  { reduce = false, rtl = false, dayColor = "#f3f2ee", duskColor = "#1e2124", glowColor = "#f9cc04" } = {}
+  { reduce = false, rtl = false, dayColor = "#f3f2ee", duskColor = "#1e2124", glowColor = "#f9cc04", animation = {} } = {}
 ) {
+  const s1 = clamp((Number(animation?.step1EndPct ?? 30)) / 100, 0.1, 0.6);
+  const s2 = clamp((Number(animation?.step2EndPct ?? 55)) / 100, s1 + 0.08, 0.75);
+  const s3 = clamp((Number(animation?.step3EndPct ?? 80)) / 100, s2 + 0.08, 0.9);
+  const duskAt = clamp((Number(animation?.duskRevealPct ?? 90)) / 100, s3 + 0.02, 0.96);
+  const introDur = clamp(Number(animation?.introDurationSec ?? 1.5), 0.3, 3.0);
+  const bobOn = animation?.bobEnabled !== false;
+  const parallaxOn = animation?.pointerParallax !== false;
+  const activePhases = [
+    { id: "shell", from: 0, to: s1 },
+    { id: "plan", from: s1, to: s2 },
+    { id: "materials", from: s2, to: s3 },
+    { id: "light", from: s3, to: 1.01 },
+  ];
   const R = rng(11);
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.75));
@@ -684,7 +697,7 @@ export function createHero(
     ptr.x = (e.clientX / window.innerWidth) * 2 - 1;
     ptr.y = (e.clientY / window.innerHeight) * 2 - 1;
   };
-  if (!reduce) {
+  if (!reduce && parallaxOn) {
     window.addEventListener("pointermove", onPointerMove, { passive: true });
   }
 
@@ -709,17 +722,17 @@ export function createHero(
     const time = (now - t0) / 1000;
     // intro: the model is set down on the table
     if (!armed) introStart = time; // held above the table until the page is ready
-    introT = reduce ? 1 : clamp((time - introStart - 0.25) / 1.5, 0, 1);
+    introT = reduce ? 1 : clamp((time - introStart - 0.25) / introDur, 0, 1);
     const drop = 1 - out3(introT);
 
-    const rise = inOut(range(p, 0.03, 0.3));
-    const plan = range(p, 0.3, 0.56);
-    const mat = inOut(range(p, 0.54, 0.8));
-    const lit = inOut(range(p, 0.78, 0.94));
-    const orbit = inOut(range(p, 0.28, 1));
+    const rise = inOut(range(p, Math.min(0.03, s1 * 0.15), s1));
+    const plan = range(p, s1, Math.min(s3 - 0.02, s2 + 0.01));
+    const mat = inOut(range(p, Math.max(s1, s2 - 0.01), s3));
+    const lit = inOut(range(p, Math.max(s2, s3 - 0.02), Math.min(0.98, duskAt + 0.04)));
+    const orbit = inOut(range(p, Math.max(0.05, s1 - 0.02), 1));
 
     // model lifts off the table and squares up to the camera
-    const bob = reduce ? 0 : Math.sin(time * 0.9) * 0.03 * rise;
+    const bob = reduce || !bobOn ? 0 : Math.sin(time * 0.9) * 0.03 * rise;
     model.position.set(0, BASE_Y + rise * 1.75 + drop * 1.2 + bob, 0);
     model.rotation.set(Math.sin(rise * Math.PI) * 0.1 + drop * 0.05, lerp(-0.2, 0, rise) + drop * 0.18, drop * -0.04);
     table.position.y = -rise * 3.4 - orbit * 4;
@@ -816,7 +829,7 @@ export function createHero(
   function destroy() {
     pause();
     ro.disconnect();
-    if (!reduce) window.removeEventListener("pointermove", onPointerMove);
+    if (!reduce && parallaxOn) window.removeEventListener("pointermove", onPointerMove);
     pmrem.dispose();
     renderer.dispose();
   }
@@ -826,7 +839,7 @@ export function createHero(
     get progress() { return p; },
     get introDone() { return introT >= 1; },
     intro() { armed = true; },
-    phase(v = p) { return PHASES.findIndex((ph) => v >= ph.from && v < ph.to); },
+    phase(v = p) { return activePhases.findIndex((ph) => v >= ph.from && v < ph.to); },
     render, play, pause, resize, destroy,
     get dirty() { return dirty; },
   };

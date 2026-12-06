@@ -3,8 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import type { Locale } from "@/content/siteContent";
+import {
+  DEFAULT_HERO_ANIMATION,
+  normalizeHeroAnimation,
+  type HeroAnimationConfig,
+  type Locale,
+} from "@/content/siteContent";
 import { useAdminToast } from "./adminClient";
+import { InfoTip } from "./InfoTip";
 
 const SECTION_LABELS: { key: string; label: string }[] = [
   { key: "hero", label: "Hero" },
@@ -33,6 +39,7 @@ type AnyData = Record<string, any>;
 export function SectionEditor({ locale, sectionKey, initialData }: Props) {
   const router = useRouter();
   const [form, setForm] = useState<AnyData>(() => structuredClone(initialData || {}));
+  const [syncHeroAnimation, setSyncHeroAnimation] = useState(true);
   const [busy, setBusy] = useState(false);
   const { toast, notify } = useAdminToast();
   const textDir = locale === "ar" ? "rtl" : "ltr";
@@ -40,6 +47,20 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
   useEffect(() => {
     setForm(structuredClone(initialData || {}));
   }, [initialData, locale, sectionKey]);
+
+  const heroAnim: HeroAnimationConfig = normalizeHeroAnimation(
+    form.animation as Partial<HeroAnimationConfig> | undefined
+  );
+
+  function updateHeroAnim(patch: Partial<HeroAnimationConfig>) {
+    setForm((prev) => ({
+      ...prev,
+      animation: normalizeHeroAnimation({
+        ...(prev.animation || DEFAULT_HERO_ANIMATION),
+        ...patch,
+      }),
+    }));
+  }
 
   function setField(key: string, value: unknown) {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -58,14 +79,23 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
       const res = await fetch("/api/admin/sections", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ locale, sectionKey, data: form }),
+        body: JSON.stringify({
+          locale,
+          sectionKey,
+          data: form,
+          syncHeroAnimation: sectionKey === "hero" ? syncHeroAnimation : false,
+        }),
       });
       const json = (await res.json()) as { error?: string };
       if (!res.ok) {
         notify(json.error || "Failed to save section", true);
         return;
       }
-      notify(`Saved ${sectionKey} (${locale.toUpperCase()})`);
+      notify(
+        sectionKey === "hero" && syncHeroAnimation
+          ? `Saved hero (${locale.toUpperCase()}) & synced animation to EN + AR`
+          : `Saved ${sectionKey} (${locale.toUpperCase()})`
+      );
       router.refresh();
     } finally {
       setBusy(false);
@@ -78,10 +108,13 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
     label: string,
     value: string,
     onChange: (v: string) => void,
-    opts?: { multiline?: boolean; ltr?: boolean; type?: string }
+    opts?: { multiline?: boolean; ltr?: boolean; type?: string; hint?: string }
   ) => (
     <div className="adm-field">
-      <label>{label}</label>
+      <label>
+        <span>{label}</span>
+        {opts?.hint && <InfoTip text={opts.hint} label={label} />}
+      </label>
       {opts?.multiline ? (
         <textarea
           dir={opts?.ltr ? "ltr" : textDir}
@@ -142,49 +175,82 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
         {/* ---------------- HERO ---------------- */}
         {sectionKey === "hero" && (
           <>
-            {renderInput("Eyebrow Tag", form.eyebrow, (v) => setField("eyebrow", v))}
+            {renderInput("Eyebrow Tag", form.eyebrow, (v) => setField("eyebrow", v), {
+              hint: "Small uppercase tag with gold dot shown directly above the main hero headline.",
+            })}
             <div className="adm-grid3">
-              {renderInput("Headline (Before Italic)", form.headlineBefore, (v) =>
-                setField("headlineBefore", v)
+              {renderInput(
+                "Headline (Before Italic)",
+                form.headlineBefore,
+                (v) => setField("headlineBefore", v),
+                { hint: "First part of the large hero H1 title before the gold italic phrase." }
               )}
-              {renderInput("Headline (Highlighted)", form.headlineEm, (v) =>
-                setField("headlineEm", v)
+              {renderInput(
+                "Headline (Highlighted)",
+                form.headlineEm,
+                (v) => setField("headlineEm", v),
+                { hint: "Italic gold-highlighted words inside the main hero H1 headline." }
               )}
-              {renderInput("Headline (After Italic)", form.headlineAfter, (v) =>
-                setField("headlineAfter", v)
+              {renderInput(
+                "Headline (After Italic)",
+                form.headlineAfter,
+                (v) => setField("headlineAfter", v),
+                { hint: "Ending punctuation or text right after the highlighted headline phrase." }
               )}
             </div>
             {renderInput("Intro Description (Lede)", form.lede, (v) => setField("lede", v), {
               multiline: true,
+              hint: "Short introductory paragraph shown below the main hero headline before scrolling.",
             })}
             <div className="adm-grid">
               {renderInput("Primary Button Label", form.primaryCta, (v) =>
-                setField("primaryCta", v)
+                setField("primaryCta", v),
+                { hint: "Dark pill button in the hero that scrolls to the Services section." }
               )}
               {renderInput("Secondary Button Label", form.secondaryCta, (v) =>
-                setField("secondaryCta", v)
+                setField("secondaryCta", v),
+                { hint: "Outlined pill button in the hero that scrolls to the Contact / Enquiry form." }
               )}
             </div>
 
             <div className="adm-subcard">
-              <h4>Dusk Scroll Reveal Copy</h4>
-              {renderInput("Dusk Eyebrow", form.duskEyebrow, (v) => setField("duskEyebrow", v))}
+              <h4 className="adm-row" style={{ gap: 8 }}>
+                <span>Dusk Scroll Reveal Copy</span>
+                <InfoTip
+                  label="Dusk Scroll Reveal Copy"
+                  text="Text that fades in over the dark dusk scene near the end of the hero scroll."
+                />
+              </h4>
+              {renderInput("Dusk Eyebrow", form.duskEyebrow, (v) => setField("duskEyebrow", v), {
+                hint: "Small eyebrow label above the dusk headline at the end of the hero scroll.",
+              })}
               <div className="adm-grid3">
                 {renderInput("Dusk Headline (Before)", form.duskBefore, (v) =>
-                  setField("duskBefore", v)
+                  setField("duskBefore", v),
+                  { hint: "Opening words of the dusk headline that appears on the dark background." }
                 )}
                 {renderInput("Dusk Headline (Highlighted)", form.duskEm, (v) =>
-                  setField("duskEm", v)
+                  setField("duskEm", v),
+                  { hint: "Gold-highlighted phrase in the dusk reveal headline." }
                 )}
                 {renderInput("Dusk Headline (After)", form.duskAfter, (v) =>
-                  setField("duskAfter", v)
+                  setField("duskAfter", v),
+                  { hint: "Closing punctuation or words after the gold dusk phrase." }
                 )}
               </div>
-              {renderInput("Scroll Cue Label", form.cue, (v) => setField("cue", v))}
+              {renderInput("Scroll Cue Label", form.cue, (v) => setField("cue", v), {
+                hint: "Small prompt with animated vertical line at the bottom center of the initial hero view.",
+              })}
             </div>
 
             <div className="adm-subcard">
-              <h4>4 Scroll Phase Captions & Progress Rail</h4>
+              <h4 className="adm-row" style={{ gap: 8 }}>
+                <span>4 Scroll Phase Captions & Progress Rail</span>
+                <InfoTip
+                  label="4 Scroll Phase Captions"
+                  text="Labels and floating glass card text shown for each of the 4 stages as the visitor scrolls through the 3D hero."
+                />
+              </h4>
               <div className="adm-grid">
                 {((form.rail as string[]) || ["", "", "", ""]).map((railLabel, idx) => (
                   <div key={idx} className="adm-item">
@@ -193,12 +259,16 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
                       const next = [...((form.rail as string[]) || [])];
                       next[idx] = v;
                       setField("rail", next);
+                    }, {
+                      hint: `Short step name shown on the bottom progress bar for Phase 0${idx + 1}.`,
                     })}
                     {renderInput("Caption Title", form.caps?.[idx]?.[0] ?? "", (v) => {
                       const next = ((form.caps as [string, string][]) || []).map((c) => [...c]);
                       if (!next[idx]) next[idx] = ["", ""];
                       next[idx][0] = v;
                       setField("caps", next);
+                    }, {
+                      hint: `Heading inside the floating caption card during Phase 0${idx + 1}.`,
                     })}
                     {renderInput(
                       "Caption Description",
@@ -209,9 +279,370 @@ export function SectionEditor({ locale, sectionKey, initialData }: Props) {
                         next[idx][1] = v;
                         setField("caps", next);
                       },
-                      { multiline: true }
+                      {
+                        multiline: true,
+                        hint: `Short explanation shown inside the floating caption card during Phase 0${idx + 1}.`,
+                      }
                     )}
                   </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="adm-subcard">
+              <div className="adm-row" style={{ justifyContent: "space-between", marginBottom: 10 }}>
+                <h4 className="adm-row" style={{ margin: 0, gap: 8 }}>
+                  <span>Hero Animation & Scroll Controls</span>
+                  <InfoTip
+                    label="Hero Animation & Scroll Controls"
+                    text="Controls how far the user must scroll through the hero and when each 3D animation stage happens."
+                  />
+                </h4>
+                <div className="adm-row">
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--ghost"
+                    style={{ padding: "6px 11px", fontSize: 12 }}
+                    onClick={() =>
+                      updateHeroAnim({ scrollHeightVh: 260, mobileScrollHeightVh: 240 })
+                    }
+                  >
+                    Fast (260vh)
+                  </button>
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--ghost"
+                    style={{ padding: "6px 11px", fontSize: 12 }}
+                    onClick={() =>
+                      updateHeroAnim({ scrollHeightVh: 380, mobileScrollHeightVh: 350 })
+                    }
+                  >
+                    Balanced (380vh)
+                  </button>
+                  <button
+                    type="button"
+                    className="adm-btn adm-btn--ghost"
+                    style={{ padding: "6px 11px", fontSize: 12 }}
+                    onClick={() => updateHeroAnim({ ...DEFAULT_HERO_ANIMATION })}
+                  >
+                    Reset Defaults
+                  </button>
+                  <InfoTip
+                    label="Scroll Presets"
+                    text="One-click presets for hero scroll length: Fast (260vh) gets visitors past the hero quickly; Balanced (380vh) is medium; Default is 560vh."
+                  />
+                </div>
+              </div>
+              <p className="adm-hint" style={{ marginBottom: 14 }}>
+                Lower the Scroll Length (vh) so visitors reach the rest of the page with fewer scrolls, or adjust when each of the 4 animation phases triggers.
+              </p>
+
+              <div className="adm-row" style={{ marginBottom: 14, gap: 18 }}>
+                <label className="adm-row" style={{ gap: 8, cursor: "pointer", fontSize: 13.5, fontWeight: 600 }}>
+                  <input
+                    type="checkbox"
+                    checked={heroAnim.animationEnabled}
+                    onChange={(e) => updateHeroAnim({ animationEnabled: e.target.checked })}
+                  />
+                  <span>Enable 3D Scroll Animation (uncheck for static hero)</span>
+                  <InfoTip
+                    label="Enable 3D Scroll Animation"
+                    text="Turns the interactive 3D apartment scroll animation on or off. When unchecked, the hero displays a static 100vh view with no scroll-lock."
+                  />
+                </label>
+                <label className="adm-row" style={{ gap: 8, cursor: "pointer", fontSize: 13.5 }}>
+                  <input
+                    type="checkbox"
+                    checked={syncHeroAnimation}
+                    onChange={(e) => setSyncHeroAnimation(e.target.checked)}
+                  />
+                  <span>Apply animation settings to both EN & AR</span>
+                  <InfoTip
+                    label="Sync EN & AR"
+                    text="When checked, saving copies these scroll height and timing settings to both the English and Arabic hero sections."
+                  />
+                </label>
+              </div>
+
+              <div className="adm-grid3">
+                <div className="adm-field">
+                  <label>
+                    <span>Desktop Scroll Length ({heroAnim.scrollHeightVh}vh)</span>
+                    <InfoTip
+                      label="Desktop Scroll Length"
+                      text="Total scroll height of the hero on desktop (100vh = 1 full screen height). Lower values (e.g. 260vh) mean much less scrolling to pass the hero."
+                    />
+                  </label>
+                  <div className="adm-row">
+                    <input
+                      type="range"
+                      min={160}
+                      max={800}
+                      step={10}
+                      value={heroAnim.scrollHeightVh}
+                      onChange={(e) =>
+                        updateHeroAnim({ scrollHeightVh: Number(e.target.value) })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                    <input
+                      type="number"
+                      min={160}
+                      max={800}
+                      value={heroAnim.scrollHeightVh}
+                      onChange={(e) =>
+                        updateHeroAnim({ scrollHeightVh: Number(e.target.value) })
+                      }
+                      style={{ width: 78 }}
+                    />
+                  </div>
+                </div>
+                <div className="adm-field">
+                  <label>
+                    <span>Mobile Scroll Length ({heroAnim.mobileScrollHeightVh}vh)</span>
+                    <InfoTip
+                      label="Mobile Scroll Length"
+                      text="Total scroll height of the hero on mobile & small screens (≤ 820px). Lower values reduce the number of thumb swipes needed."
+                    />
+                  </label>
+                  <div className="adm-row">
+                    <input
+                      type="range"
+                      min={160}
+                      max={800}
+                      step={10}
+                      value={heroAnim.mobileScrollHeightVh}
+                      onChange={(e) =>
+                        updateHeroAnim({ mobileScrollHeightVh: Number(e.target.value) })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                    <input
+                      type="number"
+                      min={160}
+                      max={800}
+                      value={heroAnim.mobileScrollHeightVh}
+                      onChange={(e) =>
+                        updateHeroAnim({ mobileScrollHeightVh: Number(e.target.value) })
+                      }
+                      style={{ width: 78 }}
+                    />
+                  </div>
+                </div>
+                <div className="adm-field">
+                  <label>
+                    <span>Intro Drop Speed ({heroAnim.introDurationSec}s)</span>
+                    <InfoTip
+                      label="Intro Drop Speed"
+                      text="Duration in seconds for the 3D apartment model to drop onto the studio table when the page first opens."
+                    />
+                  </label>
+                  <div className="adm-row">
+                    <input
+                      type="range"
+                      min={0.3}
+                      max={3.0}
+                      step={0.1}
+                      value={heroAnim.introDurationSec}
+                      onChange={(e) =>
+                        updateHeroAnim({ introDurationSec: Number(e.target.value) })
+                      }
+                      style={{ flex: 1 }}
+                    />
+                    <input
+                      type="number"
+                      min={0.3}
+                      max={3.0}
+                      step={0.1}
+                      value={heroAnim.introDurationSec}
+                      onChange={(e) =>
+                        updateHeroAnim({ introDurationSec: Number(e.target.value) })
+                      }
+                      style={{ width: 78 }}
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div
+                style={{
+                  display: "flex",
+                  height: 26,
+                  borderRadius: 8,
+                  overflow: "hidden",
+                  border: "1px solid rgba(42, 46, 50, .18)",
+                  margin: "6px 0 14px",
+                  fontSize: 11,
+                  fontWeight: 600,
+                }}
+              >
+                <div
+                  style={{
+                    width: `${heroAnim.step1EndPct}%`,
+                    background: "#faf9f6",
+                    color: "#2a2e32",
+                    display: "grid",
+                    placeItems: "center",
+                    borderRight: "1px solid rgba(42,46,50,.15)",
+                  }}
+                >
+                  01 Shell (0–{heroAnim.step1EndPct}%)
+                </div>
+                <div
+                  style={{
+                    width: `${heroAnim.step2EndPct - heroAnim.step1EndPct}%`,
+                    background: "#e7e6e0",
+                    color: "#2a2e32",
+                    display: "grid",
+                    placeItems: "center",
+                    borderRight: "1px solid rgba(42,46,50,.15)",
+                  }}
+                >
+                  02 Plan ({heroAnim.step1EndPct}–{heroAnim.step2EndPct}%)
+                </div>
+                <div
+                  style={{
+                    width: `${heroAnim.step3EndPct - heroAnim.step2EndPct}%`,
+                    background: "#f9cc04",
+                    color: "#1e2124",
+                    display: "grid",
+                    placeItems: "center",
+                    borderRight: "1px solid rgba(42,46,50,.15)",
+                  }}
+                >
+                  03 Materials ({heroAnim.step2EndPct}–{heroAnim.step3EndPct}%)
+                </div>
+                <div
+                  style={{
+                    width: `${100 - heroAnim.step3EndPct}%`,
+                    background: "#1e2124",
+                    color: "#f9cc04",
+                    display: "grid",
+                    placeItems: "center",
+                  }}
+                >
+                  04 Dusk ({heroAnim.step3EndPct}–100%)
+                </div>
+              </div>
+
+              <div className="adm-grid">
+                <div className="adm-field">
+                  <label>
+                    <span>Step 1 Ends — Shell / Lift Off ({heroAnim.step1EndPct}%)</span>
+                    <InfoTip
+                      label="Step 1 Ends"
+                      text="Scroll percentage where the white foam model finishes lifting off the table and Phase 01 hands over to Phase 02."
+                    />
+                  </label>
+                  <input
+                    type="range"
+                    min={10}
+                    max={60}
+                    value={heroAnim.step1EndPct}
+                    onChange={(e) =>
+                      updateHeroAnim({ step1EndPct: Number(e.target.value) })
+                    }
+                  />
+                </div>
+                <div className="adm-field">
+                  <label>
+                    <span>Step 2 Ends — Plan / Furniture ({heroAnim.step2EndPct}%)</span>
+                    <InfoTip
+                      label="Step 2 Ends"
+                      text="Scroll percentage where furniture finishes dropping into the rooms and Phase 02 hands over to Phase 03."
+                    />
+                  </label>
+                  <input
+                    type="range"
+                    min={18}
+                    max={75}
+                    value={heroAnim.step2EndPct}
+                    onChange={(e) =>
+                      updateHeroAnim({ step2EndPct: Number(e.target.value) })
+                    }
+                  />
+                </div>
+                <div className="adm-field">
+                  <label>
+                    <span>Step 3 Ends — Materials / Dusk Start ({heroAnim.step3EndPct}%)</span>
+                    <InfoTip
+                      label="Step 3 Ends"
+                      text="Scroll percentage where the materials sweep completes and the scene shifts from daylight to dusk lighting (Phase 04)."
+                    />
+                  </label>
+                  <input
+                    type="range"
+                    min={26}
+                    max={90}
+                    value={heroAnim.step3EndPct}
+                    onChange={(e) =>
+                      updateHeroAnim({ step3EndPct: Number(e.target.value) })
+                    }
+                  />
+                </div>
+                <div className="adm-field">
+                  <label>
+                    <span>Dusk Headline Reveal ({heroAnim.duskRevealPct}%)</span>
+                    <InfoTip
+                      label="Dusk Headline Reveal"
+                      text="Scroll percentage where the dusk headline ('We turn vision into reality') fades in over the illuminated model."
+                    />
+                  </label>
+                  <input
+                    type="range"
+                    min={30}
+                    max={96}
+                    value={heroAnim.duskRevealPct}
+                    onChange={(e) =>
+                      updateHeroAnim({ duskRevealPct: Number(e.target.value) })
+                    }
+                  />
+                </div>
+              </div>
+
+              <div className="adm-row" style={{ gap: 18, marginTop: 4 }}>
+                {(
+                  [
+                    [
+                      "showPhaseCard",
+                      "Show Phase Caption Card",
+                      "Shows or hides the floating glass card displaying the active phase title and description while scrolling.",
+                    ],
+                    [
+                      "showProgressRail",
+                      "Show Bottom Progress Rail",
+                      "Shows or hides the 4-step progress bar and phase labels along the bottom edge of the hero.",
+                    ],
+                    [
+                      "showScrollCue",
+                      "Show Scroll Cue",
+                      "Shows or hides the 'Scroll to explore' indicator at the bottom center before scrolling.",
+                    ],
+                    [
+                      "bobEnabled",
+                      "Floating Model Motion",
+                      "Enables subtle up-and-down floating motion on the 3D apartment model while suspended.",
+                    ],
+                    [
+                      "pointerParallax",
+                      "Mouse Camera Parallax",
+                      "Subtly tilts the 3D camera angle when the visitor moves their mouse over the hero.",
+                    ],
+                  ] as const
+                ).map(([key, label, hint]) => (
+                  <label
+                    key={key}
+                    className="adm-row"
+                    style={{ gap: 7, cursor: "pointer", fontSize: 13 }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={heroAnim[key]}
+                      onChange={(e) => updateHeroAnim({ [key]: e.target.checked })}
+                    />
+                    <span>{label}</span>
+                    <InfoTip text={hint} label={label} />
+                  </label>
                 ))}
               </div>
             </div>

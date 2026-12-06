@@ -3,11 +3,11 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import type { MediaAssetRecord, PaginatedResult } from "@/lib/cms";
-import { formatBytes, uploadImageViaApi, useAdminToast } from "./adminClient";
+import { formatBytes, uploadFontViaApi, uploadImageViaApi, useAdminToast } from "./adminClient";
 import { AdminPagination, useServerTableNav } from "./AdminPagination";
 
-const FOLDERS = ["all", "branding", "projects", "studio", "materials", "general"] as const;
-type UploadFolder = "branding" | "projects" | "studio" | "materials" | "general";
+const FOLDERS = ["all", "branding", "projects", "studio", "materials", "fonts", "general"] as const;
+type UploadFolder = "branding" | "projects" | "studio" | "materials" | "fonts" | "general";
 
 export function MediaLibraryManager({
   paginated,
@@ -43,7 +43,10 @@ export function MediaLibraryManager({
 
     try {
       for (const file of Array.from(fileList)) {
-        const res = await uploadImageViaApi(file, uploadFolder);
+        const res =
+          uploadFolder === "fonts"
+            ? await uploadFontViaApi(file)
+            : await uploadImageViaApi(file, uploadFolder);
         if (res.error) {
           if (!firstError) firstError = res.error;
         } else if (res.reused) {
@@ -144,13 +147,18 @@ export function MediaLibraryManager({
             <option value="branding">Folder: Branding</option>
             <option value="studio">Folder: Studio</option>
             <option value="materials">Folder: Materials</option>
+            <option value="fonts">Folder: Fonts</option>
             <option value="general">Folder: General</option>
           </select>
           <label className="adm-btn adm-btn--gold" style={{ cursor: "pointer" }}>
-            {busy ? "Uploading…" : "+ Upload Images"}
+            {busy ? "Uploading…" : uploadFolder === "fonts" ? "+ Upload Fonts" : "+ Upload Images"}
             <input
               type="file"
-              accept="image/png,image/jpeg,image/webp"
+              accept={
+                uploadFolder === "fonts"
+                  ? ".ttf,.otf,.woff,.woff2,font/ttf,font/otf,font/woff,font/woff2"
+                  : "image/png,image/jpeg,image/webp"
+              }
               multiple
               style={{ display: "none" }}
               disabled={busy}
@@ -229,6 +237,7 @@ export function MediaLibraryManager({
                   <option value="branding">branding</option>
                   <option value="studio">studio</option>
                   <option value="materials">materials</option>
+                  <option value="fonts">fonts</option>
                   <option value="general">general</option>
                 </select>
               </div>
@@ -255,11 +264,21 @@ export function MediaLibraryManager({
           <p style={{ color: "#555b61", margin: 0 }}>No media items match this filter.</p>
         ) : (
           <div className="adm-media-grid adm-media-grid--full">
-            {paginated.items.map((asset) => (
+            {paginated.items.map((asset) => {
+              const isFont = asset.mimeType.startsWith("font/") || asset.folder === "fonts";
+              const ext = asset.originalName.split(".").pop()?.toUpperCase() || "FONT";
+              return (
               <div key={asset.id} className="adm-media-card">
-                <div className="adm-media-tile__img">
-                  <img src={asset.url} alt={asset.altText || asset.originalName} />
-                </div>
+                {isFont ? (
+                  <div className="adm-media-tile__img adm-media-tile__font">
+                    <span>Aa</span>
+                    <small>{ext}</small>
+                  </div>
+                ) : (
+                  <div className="adm-media-tile__img">
+                    <img src={asset.url} alt={asset.altText || asset.originalName} />
+                  </div>
+                )}
                 <div className="adm-media-card__body">
                   <strong title={asset.originalName}>{asset.originalName}</strong>
                   <span className="adm-media-card__sub">
@@ -293,7 +312,8 @@ export function MediaLibraryManager({
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
 

@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdmin } from "@/lib/auth";
 import { getSiteSettings, updateSiteSettings, type SiteSettingsRecord } from "@/lib/cms";
-import { DEFAULT_CONTACT_DETAILS, DEFAULT_THEME } from "@/lib/schema";
+import { DEFAULT_CONTACT_DETAILS, DEFAULT_FONTS, DEFAULT_THEME } from "@/lib/schema";
 import { isSafeAssetUrl, sanitizeHex, verifySameOrigin } from "@/lib/security";
 
 export const dynamic = "force-dynamic";
+
+function sanitizeOptionalAssetUrl(incoming: unknown, fallback: string): string {
+  if (typeof incoming !== "string") return fallback;
+  const trimmed = incoming.trim();
+  if (trimmed === "") return "";
+  return isSafeAssetUrl(trimmed) ? trimmed.slice(0, 512) : fallback;
+}
 
 export async function PUT(req: NextRequest) {
   if (!verifySameOrigin(req)) {
@@ -22,6 +29,10 @@ export async function PUT(req: NextRequest) {
     const logoUrl = body.logoUrl && isSafeAssetUrl(body.logoUrl) ? body.logoUrl : current.logoUrl;
     const logoMarkUrl =
       body.logoMarkUrl && isSafeAssetUrl(body.logoMarkUrl) ? body.logoMarkUrl : current.logoMarkUrl;
+    const rawLogoSize = Number(body.logoMarkSize);
+    const logoMarkSize = Number.isFinite(rawLogoSize)
+      ? Math.max(16, Math.min(192, Math.round(rawLogoSize)))
+      : current.logoMarkSize;
     const studioImageUrl =
       body.studioImageUrl && isSafeAssetUrl(body.studioImageUrl)
         ? body.studioImageUrl
@@ -48,10 +59,12 @@ export async function PUT(req: NextRequest) {
     };
 
     const rawContact = { ...DEFAULT_CONTACT_DETAILS, ...current.contact, ...(body.contact || {}) };
+    const rawFonts = { ...DEFAULT_FONTS, ...current.fonts, ...(body.fonts || {}) };
     const nextSettings: SiteSettingsRecord = {
       brandName: String(body.brandName || current.brandName).trim().slice(0, 120),
       logoUrl,
       logoMarkUrl,
+      logoMarkSize,
       studioImageUrl,
       materialsImageUrl,
       theme,
@@ -65,6 +78,16 @@ export async function PUT(req: NextRequest) {
         instagram: String(rawContact.instagram || "").slice(0, 300),
         linkedin: String(rawContact.linkedin || "").slice(0, 300),
         notifyEmail: String(rawContact.notifyEmail || "").slice(0, 200),
+      },
+      fonts: {
+        brandFontUrl: sanitizeOptionalAssetUrl(body.fonts?.brandFontUrl, rawFonts.brandFontUrl),
+        titleFontUrl: sanitizeOptionalAssetUrl(body.fonts?.titleFontUrl, rawFonts.titleFontUrl),
+        subtitleFontUrl: sanitizeOptionalAssetUrl(body.fonts?.subtitleFontUrl, rawFonts.subtitleFontUrl),
+        descriptionFontUrl: sanitizeOptionalAssetUrl(
+          body.fonts?.descriptionFontUrl,
+          rawFonts.descriptionFontUrl
+        ),
+        bodyFontUrl: sanitizeOptionalAssetUrl(body.fonts?.bodyFontUrl, rawFonts.bodyFontUrl),
       },
     };
 
