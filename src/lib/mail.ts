@@ -48,11 +48,13 @@ export async function sendEnquiryNotification(input: {
 
   const t = { ...DEFAULT_THEME, ...(input.theme || {}) };
   const brand = (input.brandName || "MODERN PILLAR").trim();
-  const baseUrl = (
+  const PUBLIC_SITE_URL = "https://www.modernpillar.net";
+  const rawBaseUrl = (
     input.appUrl ||
     process.env.NEXT_PUBLIC_APP_URL ||
-    "https://www.modernpillar.net"
+    PUBLIC_SITE_URL
   ).replace(/\/$/, "");
+  const baseUrl = rawBaseUrl.includes("vercel.app") ? PUBLIC_SITE_URL : rawBaseUrl;
   const adminUrl = `${baseUrl}/admin/enquiries`;
   const logoSrc = resolveAbsoluteAssetUrl(input.logoMarkUrl || "/media/logo-mark.png", baseUrl);
   const showLogo = logoSrc.startsWith("https://") || logoSrc.startsWith("http://");
