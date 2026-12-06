@@ -559,6 +559,9 @@ export function ModernPillarPage({ content, settings }: Props) {
           ))}
         </nav>
         <div className="nav__actions">
+          <a className="btn btn--pill nav__cta" href="#enquire">
+            {content.nav.cta}
+          </a>
           <a
             className="nav__lang"
             href={content.nav.langHref}
@@ -566,9 +569,6 @@ export function ModernPillarPage({ content, settings }: Props) {
             aria-label={content.nav.langAria}
           >
             {content.nav.langLabel}
-          </a>
-          <a className="btn btn--pill nav__cta" href="#enquire">
-            {content.nav.cta}
           </a>
         </div>
       </header>
